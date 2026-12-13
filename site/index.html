@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Dayfold — Screen time across every display</title>
+    <meta
+      name="description"
+      content="Track the app in focus, the websites you visit and video playing on other displays. A local-first screen time tracker for Mac."
+    />
+    <link rel="icon" href="dashboard/mark.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="preload" href="valley.webp" as="image" />
+    <script defer src="dashboard/icons.js"></script>
+    <script defer src="site.js"></script>
+    <script defer src="concepts.js"></script>
+  </head>
+  <body>
+    <div class="landscape"></div>
+    <header>
+      <a class="brand" href="#"><img src="dashboard/mark.svg" alt="" />Dayfold</a>
+      <nav id="links">
+        <a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a>
+      </nav>
+      <a class="pill small" href="#download">Get Dayfold <span data-icon="arrow-down"></span></a>
+      <button id="menu" aria-label="Toggle navigation" aria-controls="links" aria-expanded="false">
+        <span data-icon="menu"></span>
+      </button>
+    </header>
+    <main>
+      <section class="hero">
+        <h1>One day, <em>every screen.</em></h1>
+        <p>
+          See where your time goes, down to the second. Dayfold tracks what’s in focus and what’s playing on
+          the side.
+        </p>
+        <div class="actions">
+          <a class="pill" href="#download"
+            ><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
+              <path
+                d="M17.08 12.63c.03 3.34 2.92 4.45 2.95 4.47-.03.08-.46 1.59-1.52 3.15-.92 1.34-1.88 2.67-3.38 2.7-1.47.03-1.95-.87-3.63-.87s-2.21.84-3.6.9c-1.45.05-2.56-1.45-3.49-2.79C2.52 17.45 1.08 12.46 3 9.1a5.42 5.42 0 0 1 4.6-2.78c1.42-.03 2.78.96 3.65.96s2.5-1.19 4.22-1.01c.73.03 2.77.3 4.08 2.22-.11.06-2.44 1.42-2.47 4.14zM14.4 4.45C15.17 3.52 15.69 2.24 15.55 1c-1.11.05-2.45.74-3.25 1.67-.72.83-1.36 2.16-1.19 3.38 1.24.1 2.51-.63 3.29-1.6z"
+              /></svg
+            >Download for Mac</a
+          >
+          <a class="demo-link" href="#demo"><span data-icon="play"></span>Try the demo</a>
+        </div>
+      </section>
+      <div id="demo">
+        <iframe
+          title="Interactive Dayfold dashboard with sample activity"
+          src="dashboard/index.html"
+        ></iframe>
+      </div>
+      <div class="caption">
+        Interactive sample day <span>·</span>
+        <a href="dashboard/index.html" target="_blank" rel="noopener"
+          >Open full demo <span data-icon="arrow-up-right"></span
+        ></a>
+      </div>
+      <section id="how" class="block">
+        <div>
+          <div class="kicker">How it works</div>
+          <h2>Two things at once.<br /><em>One hour elapsed.</em></h2>
+          <p>
+            You’re coding for an hour. Halfway through, you put a video on your second monitor. That’s an hour
+            in focus, with 30 minutes of video alongside it.
+          </p>
+        </div>
+        <div class="example">
+          <div class="ruler"><span>14:00</span><span>14:30</span><span>15:00</span></div>
+          <div class="track">
+            <div><span data-icon="laptop"></span> VS Code <b>1h</b></div>
+          </div>
+          <div class="track second">
+            <div><span data-icon="monitor-play"></span>YouTube <b>30m</b></div>
+          </div>
+          <label class="scrubber"
+            >Explore the hour<input
+              type="range"
+              min="0"
+              max="60"
+              value="60"
+              aria-label="Minutes into the example"
+          /></label>
+          <div class="total">Elapsed time <b>1h 00m 00s</b></div>
+        </div>
+      </section>
+      <div class="features">
+        <section>
+          <span data-icon="mouse-pointer-2"></span>
+          <h3>The front window</h3>
+          <p>
+            Dayfold follows the active app. Add the extension to see time by website, even when you switch
+            tabs in the same window.
+          </p>
+        </section>
+        <section>
+          <span data-icon="monitor-play"></span>
+          <h3>The other screens</h3>
+          <p>
+            Playing video in a visible tab on a different display gets a separate timeline. Dayfold estimates
+            visibility, never eye contact.
+          </p>
+        </section>
+        <section>
+          <span data-icon="history"></span>
+          <h3>The full day</h3>
+          <p>
+            Pick a date, open a website or app and see when each session started and ended. Long idle gaps
+            stay out of focus time.
+          </p>
+        </section>
+      </div>
+      <section id="privacy" class="block">
+        <div>
+          <div class="kicker">Privacy</div>
+          <h2>Your day stays<br /><em>on your Mac.</em></h2>
+        </div>
+        <div>
+          <p>
+            Dayfold keeps app names, website domains, display numbers and session times in a local database.
+            No account or cloud upload.
+          </p>
+          <p>
+            It skips private tabs, URL paths and page titles. It never saves screenshots or what you type.
+            Pause from the menu bar or erase your history in Settings.
+          </p>
+        </div>
+      </section>
+      <section id="faq" class="block">
+        <div>
+          <div class="kicker">FAQ</div>
+          <h2>Good to <em>know.</em></h2>
+        </div>
+        <div>
+          <details>
+            <summary>Can it tell if I’m watching?</summary>
+            <p>
+              No. Side time means a supported video is playing in a selected tab on another display and the
+              browser window appears mostly visible. A muted video can count. An obscured player, a small
+              autoplay clip or a display change can give an incorrect estimate.
+            </p>
+          </details>
+          <details>
+            <summary>Will every website show up?</summary>
+            <p>
+              Install the extension for ordinary HTTP and HTTPS tabs in Helium or Chrome. Dayfold groups
+              visits by domain, including subdomains. Browser internal pages and private tabs only count
+              toward app time. Embedded players, picture-in-picture and native video apps may not register as
+              side playback.
+            </p>
+          </details>
+          <details>
+            <summary>How precise are the times?</summary>
+            <p>
+              Dayfold listens for app and tab changes and checks activity about once a second. It rounds
+              session totals to seconds. Brief changes, slow browser responses and system delays can affect
+              the result. After five idle minutes, focus stops unless the focused tab reports playing video.
+            </p>
+          </details>
+          <details>
+            <summary>Which devices can I use?</summary>
+            <p>
+              This preview runs on Apple silicon Macs with macOS 14 or newer. Use it separately on each Mac.
+              There’s no cross-device sync, Safari extension or Windows build yet.
+            </p>
+          </details>
+        </div>
+      </section>
+      <section id="download">
+        <div class="kicker">Local preview · Apple silicon</div>
+        <h2>Meet <em>Dayfold.</em></h2>
+        <p>
+          macOS 14 or later. This development build is ad hoc signed and hasn’t been notarized by Apple. macOS
+          may block it.
+        </p>
+        <a class="pill" href="Dayfold-Mac.dmg" download
+          ><span data-icon="download"></span>Download for Mac (.dmg)</a
+        >
+        <details>
+          <summary>Getting started</summary>
+          <p>
+            Open the DMG and drag Dayfold to Applications. Eject the disk image, then open Dayfold from
+            Applications and choose Start tracking. For domains and playback, open Settings → Set up Helium
+            &amp; Chrome. In your browser’s Extensions page, turn on Developer mode, choose Load unpacked and
+            select the revealed folder. Reload any open tabs.
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer>
+      <a class="brand" href="#"><img src="dashboard/mark.svg" alt="" />Dayfold</a
+      ><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="#">Back to top ↑</a>
+    </footer>
+  </body>
+</html>

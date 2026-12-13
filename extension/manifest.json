@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "Dayfold",
+  "version": "0.1.0",
+  "description": "Send focused domains and visible video playback to Dayfold on this Mac.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA74ZtJADvf0wtQthI+JbO6kWdXaZn8tl21eaOmRs/6UFErbLVfEzd9R9g+E6xikQ4iOpHUABzUu9T8VF8YRWaxBEbB4C/zQqJcuKLS3UjPbqimFZOjafopmSp4FYJyjnuLgD09IKm3AAXEh7vo8dsnJgRX7US80XnTiIaBS24ClRFFphvuVD/HzkvUEMDplpUcxwLhD6MpO7QsRcRZMrr8OJU9iy0bKR21AsDGGfi6JpsY033UbWi2ykebHJi1ARjOjNK5fxigc8my6W+p6lh53EooJi/xIP6/wX+HYUuEI6J3/6KrLrv9S17dH62ASfk83nHIVnex6dnfvUjmavNFwIDAQAB",
+  "permissions": [
+    "tabs",
+    "nativeMessaging",
+    "alarms"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "incognito": "not_allowed",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "action": {
+    "default_title": "Dayfold"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "video.js"
+      ]
+    }
+  ]
+}

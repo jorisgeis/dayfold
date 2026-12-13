@@ -1,0 +1,23 @@
+.DS_Store
+build/
+site/Dayfold*.dmg
+node_modules/
+
+# Local settings, signing material and activity history
+.env
+.env.*
+!.env.example
+*.pem
+*.p8
+*.p12
+*.key
+*.provisionprofile
+*.mobileprovision
+*.sqlite*
+*.db
+*.db-*
+*.sock
+*.log
+*.xcuserstate
+xcuserdata/
+__pycache__/

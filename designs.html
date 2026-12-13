@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dayfold • Landing page studies</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        height: 100dvh;
+        background: #222;
+        color: white;
+        font: 14px system-ui;
+      }
+      nav {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        padding: 12px;
+        flex-wrap: wrap;
+      }
+      a {
+        color: white;
+        text-decoration: none;
+        padding: 7px 13px;
+        border-radius: 20px;
+      }
+      a[aria-current] {
+        background: white;
+        color: #222;
+      }
+      a:is(:hover, :focus-visible) {
+        background: #494b46;
+        color: #fff;
+      }
+      a[aria-current]:is(:hover, :focus-visible) {
+        background: #f8d4b8;
+        color: #222;
+      }
+      iframe {
+        width: 100%;
+        height: 100%;
+        border: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <nav aria-label="Design direction">
+      <a href="#valley">01 Valley</a><a href="#overlap">02 Overlap</a><a href="#privacy">03 Privacy</a>
+    </nav>
+    <iframe title="Live product site"></iframe>
+    <script>
+      function choose() {
+        const links = [...document.querySelectorAll('a')]
+        const active = links.find((a) => a.hash === location.hash) || links[0]
+        links.forEach((a) => a.toggleAttribute('aria-current', a === active))
+        document.querySelector('iframe').src = 'site/index.html?design=' + active.hash.slice(1)
+      }
+      onhashchange = choose
+      choose()
+    </script>
+  </body>
+</html>
