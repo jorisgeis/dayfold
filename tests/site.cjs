@@ -2,13 +2,71 @@ const { chromium } = require('playwright')
 const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const fs = require('node:fs')
+const path = require('node:path')
+const buildSite = require('../scripts/build-site.cjs')
 const home = pathToFileURL('site/index.html').href
 const webOnly = process.argv.includes('--web-only')
 const errors = []
+
+async function checkFirstPaint(browser) {
+  const out = fs.mkdtempSync('build/font-test-')
+  const page = await browser.newPage()
+  try {
+    buildSite(out)
+    const fontRequests = []
+    await page.route('https://dayfold.test/**', async (route) => {
+      const file = new URL(route.request().url()).pathname.slice(1)
+      if (file.endsWith('.woff2')) {
+        fontRequests.push(file)
+        return route.abort()
+      }
+      if (file.endsWith('.font.css')) await new Promise((resolve) => setTimeout(resolve, 150))
+      await route.fulfill({ path: path.join(out, file) })
+    })
+    for (const visit of ['first visit', 'reload']) {
+      if (visit === 'first visit') await page.goto('https://dayfold.test/index.html')
+      else await page.reload()
+      await page.waitForFunction(() => performance.getEntriesByName('first-contentful-paint').length)
+      const firstPaint = await page.evaluate(
+        () => performance.getEntriesByName('first-contentful-paint')[0].startTime,
+      )
+      const styles = await page.evaluate(() =>
+        performance
+          .getEntriesByType('resource')
+          .filter((entry) => entry.name.endsWith('.font.css'))
+          .map((entry) => entry.responseEnd),
+      )
+      assert.equal(styles.length, 2, visit)
+      assert.ok(
+        styles.every((end) => end <= firstPaint),
+        'Font styles arrived after ' + visit + ' paint',
+      )
+      assert.deepEqual(fontRequests, [], 'Fonts must travel with the stylesheets')
+      for (const frame of page.frames()) {
+        const fonts = await frame.evaluate(async () => {
+          await document.fonts.ready
+          return [...document.fonts]
+            .filter((font) => font.status === 'loaded')
+            .map((font) => font.family + ' ' + font.style)
+            .sort()
+        })
+        const expected =
+          frame === page.mainFrame() ? ['DM normal', 'Instrument italic', 'Instrument normal'] : ['DM normal']
+        assert.deepEqual(fonts, expected, visit + ' ' + frame.url())
+      }
+    }
+    console.log('Passed slow font delivery on first visit and reload, including the embedded dashboard')
+  } finally {
+    await page.close()
+    fs.rmSync(out, { recursive: true, force: true })
+  }
+}
+
 async function run() {
   fs.mkdirSync('build', { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined })
   try {
+    await checkFirstPaint(browser)
     for (const name of ['valley', 'timeline', 'privacy']) {
       for (const width of [1440, 1024, 768, 390, 320]) {
         const page = await browser.newPage({ viewport: { width, height: 1000 } })

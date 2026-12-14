@@ -17,6 +17,8 @@ npm run format:check
 
 The web suite exercises the sample data, extension window selection, layouts, navigation and download link. It needs no Apple tools, local history or disk image. It writes screenshots to `build/`.
 
+For hosting, run `npm run build:web` and publish `build/site/`. It bundles the fonts into two cacheable stylesheets so the browser can draw the first frame with the final typefaces. The page and the demo share DM Sans. Build the Mac app first for a release with a working download.
+
 ## Work on the Mac app
 
 Use an Apple silicon Mac running macOS 14 or newer, Xcode with the macOS SDK, and Python 3.11 or newer. The first build installs the [pinned packaging tools](scripts/dmg-requirements.txt) in `build/dmg-env/`.

@@ -1,0 +1,11 @@
+@font-face {
+  font-family: Instrument;
+  src: url(instrument-serif-latin-400-normal.woff2) format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: Instrument;
+  src: url(instrument-serif-latin-400-italic.woff2) format('woff2');
+  font-style: italic;
+  font-display: block;
+}

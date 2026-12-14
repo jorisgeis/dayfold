@@ -12,11 +12,12 @@
   },
   "scripts": {
     "build": "scripts/build.sh",
+    "build:web": "node scripts/build-site.cjs",
     "test": "scripts/test.sh",
     "test:web": "node tests/data.cjs && node tests/selection.cjs && node tests/site.cjs --web-only",
     "test:ui": "node tests/interactions.cjs chromium && node tests/interactions.cjs webkit",
     "test:desktop": "tests/desktop.sh",
-    "format:check": "prettier --check \"site/**/*.{css,html,js}\" \"extension/*.js\" \"tests/*.cjs\" designs.html package.json"
+    "format:check": "prettier --check \"site/**/*.{css,html,js,json}\" \"scripts/*.cjs\" \"extension/*.js\" \"tests/*.cjs\" designs.html package.json"
   },
   "devDependencies": {
     "playwright": "1.58.2",
