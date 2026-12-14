@@ -24,20 +24,33 @@
       case "hide":
         app.window.performClose(nil)
         reply(true)
+      case "compact":
+        app.window.setContentSize(app.window.minSize)
+        reply(app.content.bounds.size == app.window.minSize)
       case "window":
         let window = app.window!
-        let content = window.contentView!
+        let content = app.content
         let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
         let controls = buttons.compactMap { window.standardWindowButton($0) }
-        let drag = content.hitTest(
-          NSPoint(x: content.frame.midX, y: content.frame.maxY - 14))
+        let width = content.bounds.width
+        let height = content.bounds.height
+        func hit(_ x: CGFloat, _ y: CGFloat) -> NSView? {
+          content.superview?.hitTest(content.convert(NSPoint(x: x, y: y), to: nil))
+        }
+        // Check the top margin, title, header gap, brand and empty sidebar.
+        let drag = [
+          hit(width / 2, 14), hit(245, 45), hit(width / 2, 55), hit(70, 74), hit(80, height - 108),
+        ]
+        let web = [hit(width - 95, 45), hit(70, 133), hit(width / 2, 130), hit(80, height - 36)]
         reply([
           "fullSize": window.styleMask.contains(.fullSizeContentView)
             && app.web.frame == content.bounds,
           "transparent": window.titlebarAppearsTransparent && window.titleVisibility == .hidden
             && window.titlebarSeparatorStyle == .none,
           "buttons": controls.filter { !$0.isHiddenOrHasHiddenAncestor && $0.isEnabled }.count,
-          "draggable": window.isMovableByWindowBackground && drag?.mouseDownCanMoveWindow == true,
+          "draggable": window.isMovable && content.acceptsFirstMouse(for: nil)
+            && drag.allSatisfy { $0 === content },
+          "interactive": web.allSatisfy { $0?.isDescendant(of: app.web) == true },
         ])
       case "idle":
         let value = cmd["value"] == "true"

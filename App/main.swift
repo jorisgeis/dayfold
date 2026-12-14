@@ -8,10 +8,31 @@ struct Payload: Encodable {
   let error: String?
 }
 
+// Route the header and empty sidebar directly to AppKit. Waiting for WebKit
+// to report a click loses the original mouse-down needed for a window drag.
+final class DashboardContent: NSView {
+  var webRegions: [NSRect] = []
+  override var isFlipped: Bool { true }
+
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    let target = super.hitTest(point)
+    guard target != nil, !webRegions.isEmpty else { return target }
+    let local = convert(point, from: superview)
+    return webRegions.contains { $0.contains(local) } ? target : self
+  }
+
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+  override func mouseDown(with event: NSEvent) {
+    window?.performDrag(with: event)
+  }
+}
+
 final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate
 {
   var tracker: Tracker!
   var window: NSWindow!
+  let content = DashboardContent()
   var web: WKWebView!
   var status: NSStatusItem!
   var day = 0
@@ -47,17 +68,10 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     window.toolbarStyle = .unified
     window.toolbar = NSToolbar(identifier: "Dayfold")
     window.appearance = NSAppearance(named: .aqua)
-    // WKWebView consumes mouse-down events. Keep the space above the date
-    // controls available to AppKit for dragging the window.
-    let content = NSView()
     window.contentView = content
     web.frame = content.bounds
     web.autoresizingMask = [.width, .height]
     content.addSubview(web)
-    let dragStrip = NSView(frame: content.bounds.divided(atDistance: 28, from: .maxYEdge).slice)
-    dragStrip.autoresizingMask = [.width, .minYMargin]
-    content.addSubview(dragStrip)
-    window.isMovableByWindowBackground = true
     window.isReleasedWhenClosed = false
     window.minSize = NSSize(width: 800, height: 540)
     window.center()
@@ -189,6 +203,12 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     else { return }
     do {
       switch action {
+      case "layout":
+        guard let regions = data["regions"] as? [[Double]],
+          regions.allSatisfy({ $0.count == 4 })
+        else { return }
+        content.webRegions = regions.map { NSRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) }
+        return
       case "day":
         ready = true
         day = min(36500, max(0, data["offset"] as? Int ?? 0))

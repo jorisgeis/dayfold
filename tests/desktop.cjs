@@ -56,9 +56,25 @@ async function quit() {
 async function lab() {
   launch()
   assert.equal((await state()).running, false)
-  assert.deepEqual(await cmd('window'), { fullSize: true, transparent: true, buttons: 3, draggable: true })
-  record('Full-size dashboard with native controls and a draggable transparent title bar')
+  const checkWindow = async () => {
+    const result = await wait(async () => {
+      const current = await cmd('window')
+      return current.draggable && current.interactive && current
+    }, 'header and sidebar drag areas with clickable controls')
+    assert.deepEqual(result, {
+      fullSize: true,
+      transparent: true,
+      buttons: 3,
+      draggable: true,
+      interactive: true,
+    })
+  }
+  await checkWindow()
+  record('Title, header and sidebar accept first-click dragging while controls stay interactive')
   if (process.argv.includes('--window-only')) {
+    assert.ok(await cmd('compact'))
+    await checkWindow()
+    record('Drag and control hit tests at the minimum window size')
     await cmd('hide')
     assert.equal((await state()).visible, false)
     await menu(0)

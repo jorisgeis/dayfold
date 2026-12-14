@@ -270,6 +270,17 @@ $('dialog').addEventListener('close', () => {
 })
 if (!demo) {
   document.body.classList.add('native')
+  // Keep the Mac window's drag area in sync with the actual controls, including
+  // wider date labels, the compact sidebar, and the session dialog.
+  const interactive = [...document.querySelectorAll('section, nav, #date, #bottom, dialog')]
+  const layout = new ResizeObserver(() => {
+    const regions = interactive.map((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect()
+      return [x, y, width, height]
+    })
+    bridge.postMessage({ action: 'layout', regions })
+  })
+  for (const element of interactive) layout.observe(element)
   // Keep the content keyboard-scrollable when the window header stays fixed.
   $('section').tabIndex = 0
   for (const pane of document.querySelectorAll('section, aside, dialog')) {

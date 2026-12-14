@@ -162,6 +162,29 @@ async function dashboard(page, app, full) {
   await app.locator('dialog').waitFor({ state: 'hidden' })
   note('escape', 'keyboard')
 }
+async function checkWindowRegions(page) {
+  await page.waitForFunction(() => {
+    const inWebView = (x, y) =>
+      window.webRegions?.some(([l, t, w, h]) => x >= l && x < l + w && y >= t && y < t + h)
+    for (const element of document.querySelectorAll('aside button, header button, section, dialog[open]')) {
+      const { left, right, top, bottom } = element.getBoundingClientRect()
+      if (!inWebView(left + 1, top + 1) || !inWebView(right - 1, bottom - 1)) return false
+    }
+    return true
+  })
+  const draggable = await page.evaluate(() => {
+    const points = ['h1', '.brand'].map((selector) => {
+      const box = document.querySelector(selector).getBoundingClientRect()
+      return [box.x + box.width / 2, box.y + box.height / 2]
+    })
+    points.push([innerWidth / 2, 45], [80, innerHeight - 108])
+    return points.every(([x, y]) =>
+      webRegions.every(([l, t, w, h]) => x < l || x >= l + w || y < t || y >= t + h),
+    )
+  })
+  assert.ok(draggable)
+  note('draggable header and sidebar clear of controls', 'layout')
+}
 async function nativeScrolling(page) {
   const pane = page.locator('section')
   const header = page.locator('header')
@@ -174,6 +197,7 @@ async function nativeScrolling(page) {
     [800, 540],
   ]) {
     await page.setViewportSize({ width, height })
+    await checkWindowRegions(page)
     const before = await header.boundingBox()
     const card = await page.locator('section article').boundingBox()
     assert.ok(Math.abs(card.x + card.width - before.x - before.width) < 1)
@@ -212,6 +236,10 @@ async function dialogFocus(page) {
   const top = await pane.evaluate((el) => el.scrollTop)
   assert.ok(top > 0)
   await hit(row, 'open details with pointer')
+  await page.waitForFunction(() => {
+    const { left, top } = document.querySelector('dialog').getBoundingClientRect()
+    return webRegions.some(([x, y, w, h]) => x === left && y === top && w > 0 && h > 0)
+  })
   assert.equal(await outline(close), 'none')
   assert.equal(await close.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
   const box = await close.boundingBox()
@@ -259,6 +287,10 @@ async function nativeStates(browser) {
       messageHandlers: {
         dayfold: {
           postMessage(msg) {
+            if (msg.action === 'layout') {
+              window.webRegions = msg.regions
+              return
+            }
             events.push(msg.action)
             if (msg.action === 'toggle') payload.running = !payload.running
             if (msg.action === 'setup') payload.connected = true
@@ -340,6 +372,7 @@ async function nativeStates(browser) {
   await click('nav [data-nav="Overview"]')
   assert.equal(await page.locator('.empty button').textContent(), 'Start tracking')
   await click('[data-action="prev"]')
+  await checkWindowRegions(page)
   await click('.empty button')
   assert.deepEqual(await page.evaluate(() => events), [
     'day',
