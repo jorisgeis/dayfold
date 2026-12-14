@@ -162,6 +162,46 @@ async function dashboard(page, app, full) {
   await app.locator('dialog').waitFor({ state: 'hidden' })
   note('escape', 'keyboard')
 }
+async function nativeScrolling(page) {
+  const pane = page.locator('section')
+  const header = page.locator('header')
+  const today = page.locator('#date [data-action="today"]')
+  assert.equal(await today.innerText(), 'Today')
+  assert.match(await today.getAttribute('aria-label'), /^Today, /)
+  await hit(page.locator('nav [data-nav="Timeline"]'), 'long native timeline')
+  for (const [width, height] of [
+    [1050, 730],
+    [800, 540],
+  ]) {
+    await page.setViewportSize({ width, height })
+    const before = await header.boundingBox()
+    const card = await page.locator('section article').boundingBox()
+    assert.ok(Math.abs(card.x + card.width - before.x - before.width) < 1)
+    assert.ok((await page.locator('.brand').boundingBox()).y >= 54)
+    assert.equal(await page.locator('.lights').isVisible(), false)
+    await pane.hover()
+    await page.mouse.wheel(0, 340)
+    await page.waitForFunction(() => {
+      const el = document.querySelector('section')
+      return el.scrollTop > 0 && getComputedStyle(el).getPropertyValue('--thumb')
+    })
+    assert.deepEqual(await header.boundingBox(), before)
+    assert.equal(await page.evaluate(() => window.scrollY), 0)
+    note('fixed header during scrolling at ' + width, 'scroll')
+    await pane.press('End')
+    await page.waitForFunction(() => {
+      const el = document.querySelector('section')
+      return el.scrollHeight - el.clientHeight - el.scrollTop < 1
+    })
+    await page.waitForFunction(() => !document.querySelector('section').classList.contains('scrolling'))
+    assert.equal(await pane.evaluate((el) => getComputedStyle(el).getPropertyValue('--thumb')), '')
+    note('keyboard scrolling and idle scrollbar at ' + width, 'keyboard')
+    await pane.press('Home')
+    await page.waitForFunction(() => document.querySelector('section').scrollTop === 0)
+  }
+  await hit(page.locator('nav [data-nav="Overview"]'), 'return from native timeline')
+  assert.equal(await pane.evaluate((el) => el.scrollTop), 0)
+}
 async function nativeStates(browser) {
   area = engine + ' native controls'
   const page = await browser.newPage({ viewport: { width: 800, height: 540 } })
@@ -229,6 +269,7 @@ async function nativeStates(browser) {
   }
   await click('nav [data-nav="Overview"]')
   await page.evaluate(() => populate())
+  await nativeScrolling(page)
   const row = page.locator('button.row').first()
   await hover(row, 'row during live update')
   await page.mouse.down()

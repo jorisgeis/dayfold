@@ -56,6 +56,18 @@ async function quit() {
 async function lab() {
   launch()
   assert.equal((await state()).running, false)
+  assert.deepEqual(await cmd('window'), { fullSize: true, transparent: true, buttons: 3, draggable: true })
+  record('Full-size dashboard with native controls and a draggable transparent title bar')
+  if (process.argv.includes('--window-only')) {
+    await cmd('hide')
+    assert.equal((await state()).visible, false)
+    await menu(0)
+    assert.equal((await state()).visible, true)
+    assert.equal((await view()).title, 'Overview')
+    await quit()
+    record('Closed the window and reopened the dashboard from the menu bar')
+    return
+  }
   // Don't generate fake keyboard/mouse events on the user's Mac.
   await cmd('idle', { value: 'false' })
   await click('.empty button')

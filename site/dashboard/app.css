@@ -45,7 +45,8 @@ h2,
   margin: 2px 6px 26px;
 }
 .native .lights {
-  display: none;
+  /* The real Mac controls occupy the same space as the preview lights. */
+  visibility: hidden;
 }
 i {
   display: inline-block;
@@ -146,6 +147,57 @@ h2,
 }
 header {
   margin-bottom: 24px;
+}
+/* Inside the Mac window, only the content below the header scrolls. */
+body.native {
+  --gutter: 32px;
+  overflow: hidden;
+}
+.native main {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.native header {
+  flex: none;
+  margin: 28px var(--gutter) 12px;
+}
+.native section {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 0 28px var(--gutter);
+}
+/* Keep cards aligned with the header for both overlay and inset scrollbars. */
+.native section > * {
+  max-width: calc(100vw - var(--rail) - 2 * var(--gutter));
+}
+.native section:focus-visible {
+  outline: 2px solid #a93c16;
+  outline-offset: -2px;
+}
+.native :is(section, aside, dialog)::-webkit-scrollbar {
+  width: 14px;
+  background: transparent;
+}
+.native .scrolling {
+  --thumb: #24242240;
+}
+.native :is(section, aside, dialog)::-webkit-scrollbar-thumb {
+  min-height: 34px;
+  border: 5px solid transparent;
+  border-radius: 20px;
+  background-clip: padding-box;
+  background-color: var(--thumb, transparent);
+}
+.native :is(section, aside, dialog)::-webkit-scrollbar-thumb:hover {
+  border-width: 4px;
+  background-color: #24242270;
+}
+.native :is(section, aside, dialog)::-webkit-scrollbar-thumb:active {
+  background-color: #24242299;
 }
 h1 {
   font-size: 27px;
@@ -356,6 +408,9 @@ button.danger:enabled:is(:hover, :focus-visible) {
 @media (max-width: 850px) {
   body {
     --rail: 156px;
+  }
+  body.native {
+    --gutter: 20px;
   }
   main {
     padding: 20px;

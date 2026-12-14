@@ -24,6 +24,21 @@
       case "hide":
         app.window.performClose(nil)
         reply(true)
+      case "window":
+        let window = app.window!
+        let content = window.contentView!
+        let buttons: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        let controls = buttons.compactMap { window.standardWindowButton($0) }
+        let drag = content.hitTest(
+          NSPoint(x: content.frame.midX, y: content.frame.maxY - 14))
+        reply([
+          "fullSize": window.styleMask.contains(.fullSizeContentView)
+            && app.web.frame == content.bounds,
+          "transparent": window.titlebarAppearsTransparent && window.titleVisibility == .hidden
+            && window.titlebarSeparatorStyle == .none,
+          "buttons": controls.filter { !$0.isHiddenOrHasHiddenAncestor && $0.isEnabled }.count,
+          "draggable": window.isMovableByWindowBackground && drag?.mouseDownCanMoveWindow == true,
+        ])
       case "idle":
         let value = cmd["value"] == "true"
         app.tracker.isIdle = { value }

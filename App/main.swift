@@ -36,10 +36,28 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     web.navigationDelegate = self
     window = NSWindow(
       contentRect: NSRect(x: 0, y: 0, width: 1050, height: 730),
-      styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false
+      styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+      backing: .buffered, defer: false
     )
-    window.contentView = web
     window.title = "Dayfold"
+    window.titleVisibility = .hidden
+    window.titlebarAppearsTransparent = true
+    window.titlebarSeparatorStyle = .none
+    // Let AppKit inset the real window controls above the sidebar logo.
+    window.toolbarStyle = .unified
+    window.toolbar = NSToolbar(identifier: "Dayfold")
+    window.appearance = NSAppearance(named: .aqua)
+    // WKWebView consumes mouse-down events. Keep the space above the date
+    // controls available to AppKit for dragging the window.
+    let content = NSView()
+    window.contentView = content
+    web.frame = content.bounds
+    web.autoresizingMask = [.width, .height]
+    content.addSubview(web)
+    let dragStrip = NSView(frame: content.bounds.divided(atDistance: 28, from: .maxYEdge).slice)
+    dragStrip.autoresizingMask = [.width, .minYMargin]
+    content.addSubview(dragStrip)
+    window.isMovableByWindowBackground = true
     window.isReleasedWhenClosed = false
     window.minSize = NSSize(width: 800, height: 540)
     window.center()

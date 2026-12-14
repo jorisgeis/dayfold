@@ -32,6 +32,7 @@ The development build uses the same Application Support folder as the installed 
 | --- | --- |
 | Tracking, database, browser bridge, packaging | `npm test` runs the Swift tests, web checks, Helium integration and DMG install check. It rebuilds the preview. |
 | Hover, keyboard, dialogs or downloads | After building the DMG, run `npx playwright install webkit` and `npm run test:ui`. Both browser engines download the built image and compare the bytes. |
+| Mac window and title bar | Run `npm run test:desktop -- --window-only` to check the native controls, drag area and menu bar on a single display. This check uses an isolated app and leaves tracking paused. |
 | Window switching, displays or native controls | With two displays and Helium installed, run `npm run test:desktop` while the desktop is free. The test brings windows to the front, uses synthetic sites and deletes only its own temporary data. |
 
 The browser integration defaults to Helium in Applications. Set `HELIUM` to another Chromium executable that supports unpacked extensions for `npm test`. The two-display test specifically requires Helium. Set `CHROMIUM` to override the browser used by the static site tests.

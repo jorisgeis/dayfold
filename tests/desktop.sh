@@ -14,4 +14,4 @@ swiftc -DTESTING App/{Core,Channel,Host}.swift -o "$out/Helpers/DayfoldHost"
 swiftc -DTESTING App/{Core,Channel,Tracker,Setup,main}.swift tests/NativeHarness.swift -o "$out/MacOS/Dayfold"
 codesign -s - -f "$out/Helpers/DayfoldHost"
 codesign -s - -f "$app"
-node tests/desktop.cjs
+node tests/desktop.cjs "$@"

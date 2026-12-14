@@ -23,6 +23,7 @@ let view = 'Overview',
 const time = (t) => new Date(t).toLocaleTimeString('en-GB')
 function setDay(delta) {
   offset = Math.max(0, offset + delta)
+  if (!demo) $('section').scrollTop = 0
   if (demo) {
     const day = new Date()
     day.setHours(0, 0, 0, 0)
@@ -181,11 +182,19 @@ function render() {
     `<button aria-label="${paused ? 'Start tracking' : 'Pause tracking'}" data-action="toggle"><i class="${running ? 'live' : ''}"></i>${running ? (demo ? 'Demo mode' : 'Tracking') : 'Paused'} ${icon(running ? 'pause' : 'play', 14)}</button>`,
   )
   $('h1').textContent = view
+  const date = new Date(start).toLocaleDateString('en-US', {
+    month: 'short',
+    day: 'numeric',
+    year: offset > 300 ? 'numeric' : undefined,
+  })
+  const label = offset ? date : 'Today, ' + date
   update(
     '#date',
     view === 'Settings'
       ? ''
-      : `<button aria-label="Previous day" data-action="prev">${icon('chevron-left')}</button><button data-action="today" title="Return to today">${icon('calendar-days', 15)}${offset === 0 ? 'Today, ' : ''}${new Date(start).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: offset > 300 ? 'numeric' : undefined })}</button><button aria-label="Next day" data-action="next" ${offset === 0 ? 'disabled' : ''}>${icon('chevron-right')}</button>`,
+      : `<button aria-label="Previous day" data-action="prev">${icon('chevron-left')}</button>
+        <button data-action="today" aria-label="${label}" title="${offset ? 'Return to today' : label}">${icon('calendar-days', 15)}${!demo && !offset ? 'Today' : label}</button>
+        <button aria-label="Next day" data-action="next" ${offset === 0 ? 'disabled' : ''}>${icon('chevron-right')}</button>`,
   )
   let html = ''
   if (view === 'Settings') html = settings()
@@ -219,7 +228,8 @@ document.addEventListener('click', (e) => {
   if (nav || action === 'settings') {
     view = nav || 'Settings'
     render()
-    window.scrollTo(0, 0)
+    if (demo) window.scrollTo(0, 0)
+    else $('section').scrollTop = 0
   }
   if (group !== undefined) {
     const g = groups[group]
@@ -240,5 +250,17 @@ document.addEventListener('click', (e) => {
 $('dialog').addEventListener('close', () => {
   if (!$('dialog').open) $('#detail').replaceChildren()
 })
-if (!demo) document.body.classList.add('native')
+if (!demo) {
+  document.body.classList.add('native')
+  // Keep the content keyboard-scrollable when the window header stays fixed.
+  $('section').tabIndex = 0
+  for (const pane of document.querySelectorAll('section, aside, dialog')) {
+    let hideThumb
+    pane.addEventListener('scroll', () => {
+      pane.classList.add('scrolling')
+      clearTimeout(hideThumb)
+      hideThumb = setTimeout(() => pane.classList.remove('scrolling'), 850)
+    })
+  }
+}
 setDay(0)
