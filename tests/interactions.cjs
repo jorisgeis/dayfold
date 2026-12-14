@@ -202,6 +202,51 @@ async function nativeScrolling(page) {
   await hit(page.locator('nav [data-nav="Overview"]'), 'return from native timeline')
   assert.equal(await pane.evaluate((el) => el.scrollTop), 0)
 }
+async function dialogFocus(page) {
+  const pane = page.locator('section')
+  const row = pane.locator('button.row').first()
+  const dialog = page.locator('dialog')
+  const close = dialog.getByRole('button', { name: 'Close' })
+  const outline = (locator) => locator.evaluate((el) => getComputedStyle(el).outlineStyle)
+  await pane.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  const top = await pane.evaluate((el) => el.scrollTop)
+  assert.ok(top > 0)
+  await hit(row, 'open details with pointer')
+  assert.equal(await outline(close), 'none')
+  assert.equal(await close.evaluate((el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)')
+  const box = await close.boundingBox()
+  assert.equal(box.width, box.height)
+  assert.ok(box.width >= 32)
+  await dialog.evaluate((el) => (el.scrollTop = el.scrollHeight))
+  assert.ok((await dialog.evaluate((el) => el.scrollTop)) > 0)
+  assert.deepEqual(await close.boundingBox(), box)
+  await page.evaluate(() => populate())
+  await hit(close, 'close scrolled details')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.equal(await outline(pane), 'none')
+  assert.equal(await pane.evaluate((el) => el.scrollTop), top)
+  assert.equal(
+    await page
+      .locator('section :focus-visible')
+      .evaluateAll((els) => els.some((el) => getComputedStyle(el).outlineStyle !== 'none')),
+    false,
+  )
+  note('pointer close without focus outline or scroll jump', 'focus')
+  await row.press('Enter')
+  assert.equal(await dialog.evaluate((el) => el.scrollTop), 0)
+  assert.equal(await outline(close), 'solid')
+  await page.evaluate(() => {
+    const rows = example(state.start)
+    rows[0].to -= 1000
+    receive({ ...state, rows })
+  })
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  await page.waitForFunction(() => document.activeElement.matches('button.row'))
+  assert.ok(await row.evaluate((el) => el === document.activeElement))
+  assert.equal(await pane.evaluate((el) => el.scrollTop), top)
+  note('keyboard return to original row during live updates', 'keyboard')
+}
 async function nativeStates(browser) {
   area = engine + ' native controls'
   const page = await browser.newPage({ viewport: { width: 800, height: 540 } })
@@ -282,6 +327,7 @@ async function nativeStates(browser) {
   await page.mouse.up()
   assert.equal(await page.locator('dialog[open]').count(), 1)
   await click('#close')
+  await dialogFocus(page)
   await click('.notice button')
   assert.equal(await page.locator('.connection').innerText(), 'No browser signal')
   await click('[data-action="setup"]')

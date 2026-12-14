@@ -36,8 +36,14 @@ function setDay(delta) {
 // Do not replace the pressed row or its group between pointer-down and click.
 let pressed = false
 let deferred = null
+// WebKit marks both ends of a modal focus transfer as keyboard focus, even
+// when the dialog was opened and closed with the mouse.
 document.addEventListener('pointerdown', (e) => {
+  document.body.classList.add('pointer-input')
   pressed = Boolean(e.target.closest('button'))
+})
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Tab' || e.key === 'Enter' || e.key === ' ') document.body.classList.remove('pointer-input')
 })
 function release() {
   pressed = false
@@ -233,9 +239,11 @@ document.addEventListener('click', (e) => {
   }
   if (group !== undefined) {
     const g = groups[group]
-    $('#detail').innerHTML =
-      `<h2>${esc(g.name)}</h2><p>${format(union(g.list))} in focus</p>${sessions(g.list)}`
+    $('#detail-title').textContent = g.name
+    $('#detail p').textContent = format(union(g.list)) + ' in focus'
+    $('#detail-list').innerHTML = sessions(g.list)
     $('dialog').showModal()
+    $('dialog').scrollTop = 0
   }
   if (btn.id === 'close') $('dialog').close()
   if (action === 'prev' || action === 'next' || action === 'today')
@@ -247,8 +255,18 @@ document.addEventListener('click', (e) => {
     } else bridge.postMessage({ action })
   }
 })
+$('#close').innerHTML = icon('x', 18)
 $('dialog').addEventListener('close', () => {
-  if (!$('dialog').open) $('#detail').replaceChildren()
+  if ($('dialog').open) return
+  // A live update may have replaced the button that opened the dialog.
+  if (!document.body.classList.contains('pointer-input') && !document.activeElement?.matches('button.row')) {
+    const name = $('#detail-title').textContent
+    const row = [...document.querySelectorAll('button.row')].find((button) => button.title === name)
+    row?.focus({ preventScroll: true })
+  }
+  $('#detail-title').textContent = ''
+  $('#detail p').textContent = ''
+  $('#detail-list').replaceChildren()
 })
 if (!demo) {
   document.body.classList.add('native')

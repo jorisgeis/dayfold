@@ -27,9 +27,13 @@
       </header>
       <section aria-labelledby="view-title"></section>
     </main>
-    <dialog>
-      <div id="detail"></div>
-      <button id="close" aria-label="Close">×</button>
+    <dialog aria-labelledby="detail-title">
+      <div id="detail">
+        <h2 id="detail-title"></h2>
+        <p></p>
+        <button id="close" type="button" aria-label="Close"></button>
+      </div>
+      <div id="detail-list"></div>
     </dialog>
   </body>
 </html>

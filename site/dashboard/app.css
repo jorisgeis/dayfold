@@ -178,6 +178,12 @@ body.native {
   outline: 2px solid #a93c16;
   outline-offset: -2px;
 }
+.pointer-input :is(#close, section, .row):focus-visible {
+  outline: none;
+}
+.pointer-input .row:focus-visible:not(:hover) {
+  background-color: transparent;
+}
 .native :is(section, aside, dialog)::-webkit-scrollbar {
   width: 14px;
   background: transparent;
@@ -365,16 +371,46 @@ dialog {
   margin: auto;
   width: min(90%, 730px);
   max-height: 75%;
+  padding: 0;
+  overscroll-behavior: contain;
   color: inherit;
 }
 dialog::backdrop {
   background: #13141355;
 }
+#detail {
+  position: sticky;
+  top: 0;
+  padding: 22px 22px 14px;
+  background: white;
+}
+#detail h2 {
+  margin: 0 36px 12px 0;
+  overflow-wrap: anywhere;
+}
+#detail p {
+  margin: 0;
+}
+#detail-list {
+  padding: 0 22px 12px;
+}
 #close {
   position: absolute;
-  right: 12px;
-  top: 7px;
-  font-size: 24px;
+  right: 16px;
+  top: 16px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--grey);
+  background: transparent;
+}
+#close:hover {
+  color: #242422;
+  background: #f0f0ed;
+}
+#close:active {
+  background: #e4e4df;
 }
 p {
   line-height: 1.6;
@@ -560,10 +596,6 @@ button.danger:enabled:is(:hover, :focus-visible) {
 }
 .instructions b {
   white-space: normal;
-}
-#detail h2 {
-  overflow-wrap: anywhere;
-  padding-right: 24px;
 }
 @media (max-width: 430px) {
   .sessions > div {
