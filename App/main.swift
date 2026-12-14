@@ -4,7 +4,9 @@ import WebKit
 struct Payload: Encodable {
   let start, end: Int64
   let rows: [Span]
-  let running, connected: Bool
+  let running, connected, away, countVideo: Bool
+  let idleMinutes: Int
+  let updates: UpdateStatus?
   let error: String?
 }
 
@@ -35,6 +37,8 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
   let content = DashboardContent()
   var web: WKWebView!
   var status: NSStatusItem!
+  let updates = AppUpdates()
+  let preferences = UserDefaults.standard
   var day = 0
   var errorMessage: String?
   var ready = false
@@ -50,6 +54,10 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
       self?.errorMessage = "Recording stopped. " + error.localizedDescription
       self?.updateStatus()
     }
+    let minutes = preferences.integer(forKey: "idleMinutes")
+    if Inactivity.minutes.contains(minutes) { tracker.idleMinutes = minutes }
+    tracker.countVideo = preferences.bool(forKey: "countVideo")
+    tracker.awayChanged = { [weak self] in self?.updateStatus() }
     let config = WKWebViewConfiguration()
     config.websiteDataStore = .nonPersistent()
     config.userContentController.add(self, name: "dayfold")
@@ -81,11 +89,17 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
       DispatchQueue.main.asyncAfter(deadline: .now() + 10) { exit(2) }
       return
     }
+    updates.onChange = { [weak self] in self?.refresh() }
+    updates.start()
     status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     updateStatus()
     let main = NSMenu()
     let item = main.addItem(withTitle: "Dayfold", action: nil, keyEquivalent: "")
     let menu = NSMenu()
+    menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: ",").target =
+      self
+    addUpdateItem(to: menu)
+    menu.addItem(.separator())
     menu.addItem(
       withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
     menu.addItem(
@@ -128,7 +142,22 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     watch(distributed, .init("com.apple.screenIsUnlocked"), "lock", false)
   }
   @objc func changed() { tracker.sample() }
+  @objc func settings() {
+    show()
+    web.evaluateJavaScript("document.querySelector('nav [data-nav=Settings]').click()")
+  }
+  func addUpdateItem(to menu: NSMenu) {
+    menu.addItem(
+      withTitle: "Check for Updates…", action: #selector(AppUpdates.check), keyEquivalent: ""
+    ).target = updates
+  }
   @objc func show() {
+    #if TESTING
+      if headlessTest {
+        refresh()
+        return
+      }
+    #endif
     window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
     refresh()
@@ -151,13 +180,24 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
       withTitle: tracker.running ? "Pause tracking" : "Start tracking", action: #selector(toggle),
       keyEquivalent: ""
     ).target = self
+    if tracker.away {
+      menu.addItem(withTitle: "Away — waiting for input", action: nil, keyEquivalent: "")
+    }
+    menu.addItem(.separator())
+    menu.addItem(withTitle: "Settings…", action: #selector(settings), keyEquivalent: "").target =
+      self
+    addUpdateItem(to: menu)
+    menu.addItem(.separator())
     menu.addItem(
       withTitle: "Quit Dayfold", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     status.menu = menu
     status.button?.image = NSImage(
-      systemSymbolName: tracker.enabled ? "sun.horizon.fill" : "pause.circle",
+      systemSymbolName: tracker.away
+        ? "moon.zzz" : tracker.enabled ? "sun.horizon.fill" : "pause.circle",
       accessibilityDescription: "Dayfold")
-    status.button?.toolTip = tracker.enabled ? "Dayfold is tracking" : "Dayfold is paused"
+    status.button?.toolTip =
+      tracker.away
+      ? "Dayfold is idle" : tracker.enabled ? "Dayfold is tracking" : "Dayfold is paused"
   }
   @objc func toggle() {
     errorMessage = nil
@@ -176,7 +216,9 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
     do {
       let payload = Payload(
         start: start, end: end, rows: try tracker.ledger.read(from: start, to: end),
-        running: tracker.running, connected: tracker.connected, error: errorMessage)
+        running: tracker.running, connected: tracker.connected, away: tracker.away,
+        countVideo: tracker.countVideo, idleMinutes: tracker.idleMinutes,
+        updates: smoke ? nil : updates.status, error: errorMessage)
       let json = try JSONEncoder().encode(payload)
       web.callAsyncJavaScript(
         "receive(JSON.parse(data))", arguments: ["data": String(decoding: json, as: UTF8.self)],
@@ -216,6 +258,24 @@ final class Delegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, W
         toggle()
         return
       case "setup": try installExtension()
+      case "idleMinutes":
+        guard let value = data["value"] as? Int, Inactivity.minutes.contains(value) else { return }
+        preferences.set(value, forKey: action)
+        tracker.idleMinutes = value
+        tracker.sample()
+      case "countVideo":
+        guard let value = data["value"] as? Bool else { return }
+        preferences.set(value, forKey: action)
+        tracker.countVideo = value
+        tracker.sample()
+      case "automaticUpdates":
+        guard let value = data["value"] as? Bool else { return }
+        updates.setAutomatic(value)
+      case "checkUpdates": updates.check()
+      case "showHistory":
+        NSWorkspace.shared.activateFileViewerSelecting([
+          support.appendingPathComponent("history.sqlite")
+        ])
       case "erase":
         let alert = NSAlert()
         alert.messageText = "Delete all Dayfold history?"

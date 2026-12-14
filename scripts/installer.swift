@@ -1,7 +1,7 @@
 import AppKit
 
 // The two icons are live Finder items. Keep the arrow centered between them.
-let valley = NSImage(contentsOfFile: "site/valley.webp")!
+let valley = NSImage(contentsOfFile: "site/dashboard/valley.webp")!
 for scale in [1, 2] {
   let bitmap = NSBitmapImageRep(
     bitmapDataPlanes: nil, pixelsWide: 660 * scale, pixelsHigh: 422 * scale,

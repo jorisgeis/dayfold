@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="serif.css" />
     <link rel="stylesheet" href="dashboard/sans.css" />
     <link rel="stylesheet" href="style.css" />
-    <link rel="preload" href="valley.webp" as="image" />
+    <link rel="preload" href="dashboard/valley.webp" as="image" />
     <script defer src="dashboard/icons.js"></script>
     <script defer src="site.js"></script>
     <script defer src="concepts.js"></script>
@@ -169,7 +169,17 @@
             <p>
               Dayfold listens for app and tab changes and checks activity about once a second. It rounds
               session totals to seconds. Brief changes, slow browser responses and system delays can affect
-              the result. After five idle minutes, focus stops unless the focused tab reports playing video.
+              the result. By default, five minutes without input removes the entire idle gap. Tracking resumes
+              when you return. You can change the timeout or choose to count videos in the focused tab in
+              Settings.
+            </p>
+          </details>
+          <details>
+            <summary>How do I update Dayfold?</summary>
+            <p>
+              Starting with version 0.3.0, Dayfold checks GitHub hourly and asks before installing a signed
+              update. You can check manually or turn automatic checks off in Settings. Your activity history
+              stays on your Mac. For an older version, quit Dayfold and replace the app in Applications once.
             </p>
           </details>
           <details>
@@ -197,8 +207,7 @@
             Open the DMG and drag Dayfold to Applications. Eject the disk image, then open Dayfold from
             Applications and choose Start tracking. For website tracking, open Settings → Set up Helium &amp;
             Chrome. In your browser’s Extensions page, turn on Developer mode, choose Load unpacked and select
-            the revealed folder. When updating, run setup again and reload the existing extension. Reload any
-            open tabs.
+            the revealed folder and refresh your open tabs.
           </p>
         </details>
       </section>

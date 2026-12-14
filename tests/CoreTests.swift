@@ -3,6 +3,70 @@ import Foundation
 import SQLite3
 
 @main struct CoreTests {
+  static func inactivityTests(_ editor: Activity) throws {
+    let db = try Ledger(":memory:")
+    let browser = Activity(app: "Helium", site: "work.example", display: "Display 2", kind: "focus")
+    var idle = Inactivity()
+    // Five seconds of work, then an unattended foreground change, then AFK.
+    for t in 0...65 {
+      let now = Int64(t * 1000)
+      let cutoff = idle.observe(at: now, seconds: Double(max(0, t - 5)), limit: 1, watching: false)
+      if let cutoff {
+        precondition(t == 65 && cutoff == 5000)
+        try db.endForInactivity(since: cutoff, at: now)
+      }
+      try db.observe(idle.away ? nil : (t < 11 ? editor : browser), at: now)
+      if t == 64 { precondition(!idle.away) }
+    }
+    precondition(idle.away)
+    let spans = try db.read(from: 0, to: 100_000)
+    precondition(spans.count == 1 && spans[0].to == 5000 && spans[0].value == editor)
+    // Autoplay and changing the idle preference can't wake an absent user.
+    _ = idle.observe(at: 66_000, seconds: 61, limit: 10, watching: true)
+    precondition(idle.away)
+    _ = idle.observe(at: 67_000, seconds: 0.1, limit: 1, watching: false)
+    precondition(!idle.away)
+    try db.observe(editor, at: 67_000)
+    try db.observe(editor, at: 68_000)
+    try db.observe(nil, at: 69_000)
+    let back = try db.read(from: 0, to: 100_000)
+    precondition(back.count == 2 && back[1].from == 67_000 && back[1].to == 69_000)
+    // An earlier run, even one at a later clock time, must never be edited.
+    try db.observe(browser, at: 500)
+    try db.observe(browser, at: 700)
+    try db.endForInactivity(since: 0, at: 800)
+    try db.observe(editor, at: 75_000)
+    try db.observe(editor, at: 76_000)
+    try db.endForInactivity(since: 0, at: 90_000)
+    try db.observe(browser, at: 90_000)
+    try db.observe(browser, at: 91_000)
+    try db.endForInactivity(since: 0, at: 92_000)
+    let kept = try db.read(from: 0, to: 100_000)
+    precondition(kept.map { $0.to } == [5000, 69_000, 76_000])
+    // The video exception is explicit and ends when playback stops.
+    var video = Inactivity()
+    _ = video.observe(at: 100_000, seconds: 90, limit: 1, watching: true)
+    precondition(!video.away)
+    let stopped = video.observe(at: 101_000, seconds: 91, limit: 1, watching: false)
+    precondition(stopped == 100_000 && video.away)
+    for limit in Inactivity.minutes {
+      var boundary = Inactivity()
+      let end = Int64(limit * 60_000)
+      _ = boundary.observe(
+        at: end - 1, seconds: Double(limit * 60) - 0.001, limit: limit, watching: false)
+      precondition(!boundary.away)
+      let cutoff = boundary.observe(
+        at: end, seconds: Double(limit * 60), limit: limit, watching: false)
+      precondition(cutoff == 0 && boundary.away)
+    }
+    var between = Inactivity()
+    _ = between.observe(at: 59_800, seconds: 59.8, limit: 1, watching: false)
+    let cutoff = between.observe(at: 60_500, seconds: 0.25, limit: 1, watching: false)
+    precondition(cutoff == 0 && !between.away)
+    print(
+      "Passed AFK cutoff, automatic return, video opt-in, timeout boundaries and history isolation")
+  }
+
   static func main() throws {
     let screens = [
       CGRect(x: 0, y: 0, width: 1680, height: 1000),
@@ -34,7 +98,8 @@ import SQLite3
     precondition(selected([other, selectedPage])?.display == "Display 3")
     precondition(selected([other, selectedPage], idle: true) == nil)
     selectedPage.video = true
-    precondition(selected([other, selectedPage], idle: true)?.site == "work.example")
+    precondition(selected([other, selectedPage], idle: true) == nil)
+    try inactivityTests(editor!)
     let db = try Ledger(":memory:")
     try db.observe(editor, at: 0)
     try db.observe(editor, at: 1000)
@@ -107,7 +172,7 @@ import SQLite3
     defer { sqlite3_finalize(query) }
     precondition(sqlite3_step(query) == SQLITE_ROW && sqlite3_column_int(query, 0) == 3)
     print(
-      "Passed foreground-only tracking across three displays, focused video idle protection and legacy reports"
+      "Passed foreground-only tracking across three displays, strict idle detection and legacy reports"
     )
     print(
       "Passed same-site continuity, internal pages, rapid changes, clock rewind, sleep gap, midnight clipping and deletion"

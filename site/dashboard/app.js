@@ -30,7 +30,14 @@ function setDay(delta) {
     day.setDate(day.getDate() - offset)
     const start = +day
     day.setDate(day.getDate() + 1)
-    receive({ start, end: +day, rows: example(start, offset), running: !paused, connected: true })
+    receive({
+      start,
+      end: +day,
+      rows: example(start, offset),
+      running: !paused,
+      connected: true,
+      ...samplePreferences,
+    })
   } else bridge.postMessage({ action: 'day', offset })
 }
 // Do not replace the pressed row or its group between pointer-down and click.
@@ -134,41 +141,18 @@ function sessions(rows) {
     '</div>'
   )
 }
-function settings() {
-  const recording = demo
-    ? 'This demo uses sample data. Its controls never record your activity.'
-    : state.running
-      ? 'Recording on this Mac.'
-      : 'Tracking is paused. Start tracking to record activity and check the browser connection.'
-  const signal = !state.running ? 'Paused' : state.connected ? 'Browser connected' : 'No browser signal'
-  return `<article><h2>Recording</h2><p>${recording} Foreground time stops after five minutes without input, unless a supported video is playing in the focused tab.</p>
-  <button class="primary" data-action="toggle">${paused ? 'Start tracking' : 'Pause tracking'}</button>
-  <h2>Browser extension${demo ? '' : `<span class="connection"><i class="${state.connected && state.running ? 'live' : ''}"></i>${signal}</span>`}</h2>
-  <p>Connect Helium or Chrome to see time by website. Dayfold records the domain of the focused tab. Private tabs and browser settings count toward app time only.</p>
-  ${
-    demo
-      ? ''
-      : `<ol class="instructions"><li>Choose <b>Set up Helium &amp; Chrome</b> below. Finder will reveal the Dayfold Extension folder.</li>
-  <li>In the browser, open <b>Extensions → Manage Extensions</b> and turn on <b>Developer mode</b>.</li>
-  <li>Choose <b>Load unpacked</b> and select that folder. If Dayfold is already installed, click its reload icon instead. Reload your open tabs and look for <b>Browser connected</b> while tracking.</li></ol>
-  <button class="primary" data-action="setup">Set up Helium &amp; Chrome</button>`
-  }
-  <h2>Local history</h2><p>${demo ? 'The Mac app' : 'Dayfold'} saves app names, website domains, display numbers and session times in a SQLite database on this Mac. History survives restarts and app updates until you delete it. There’s no account or cloud sync.</p>
-  <code class="storage">~/Library/Application Support/Dayfold/history.sqlite</code>
-  <p>Dayfold leaves out URL paths, page titles, screenshots and keystrokes. The database has no separate encryption.</p>
-  ${demo ? '' : '<button class="danger" data-action="erase">Delete all history…</button>'}</article>`
-}
 function update(selector, html) {
   const parent = $(selector)
   if (parent._html === html) return
   parent._html = html
   const active = parent.contains(document.activeElement) ? document.activeElement : null
-  const focusIndex = active ? [...parent.querySelectorAll('button')].indexOf(active) : -1
+  const controls = 'button, select'
+  const focusIndex = active ? [...parent.querySelectorAll(controls)].indexOf(active) : -1
   parent.innerHTML = html
-  if (focusIndex >= 0) parent.querySelectorAll('button')[focusIndex]?.focus({ preventScroll: true })
+  if (focusIndex >= 0) parent.querySelectorAll(controls)[focusIndex]?.focus({ preventScroll: true })
 }
 function render() {
-  const { start, running, error } = state
+  const { start, running, away, error } = state
   const rows = state.rows.filter((r) => r.value.kind === 'focus')
   const sites = rows.filter((r) => r.value.site)
   const byApp = (v) => v.app
@@ -185,7 +169,7 @@ function render() {
   )
   update(
     '#bottom',
-    `<button aria-label="${paused ? 'Start tracking' : 'Pause tracking'}" data-action="toggle"><i class="${running ? 'live' : ''}"></i>${running ? (demo ? 'Demo mode' : 'Tracking') : 'Paused'} ${icon(running ? 'pause' : 'play', 14)}</button>`,
+    `<button aria-label="${paused ? 'Start tracking' : 'Pause tracking'}" data-action="toggle"><i class="${away ? 'away' : running ? 'live' : ''}"></i>${away ? 'Away' : running ? (demo ? 'Demo mode' : 'Tracking') : 'Paused'} ${icon(running ? 'pause' : 'play', 14)}</button>`,
   )
   $('h1').textContent = view
   const date = new Date(start).toLocaleDateString('en-US', {
@@ -205,7 +189,7 @@ function render() {
   let html = ''
   if (view === 'Settings') html = settings()
   else if (!rows.length)
-    html = `<article class="empty">${icon('timer', 44)}<h2>${offset ? 'No activity on this day' : running ? 'Listening for activity' : 'Your day starts here'}</h2><p>${offset ? 'Try another date.' : 'Dayfold starts paused on launch. Start tracking for app time. Connect Helium or Chrome in Settings to see time by website.'}</p><button class="primary" data-action="${offset ? 'today' : running ? 'settings' : 'toggle'}">${offset ? 'Back to today' : running ? 'Open settings' : 'Start tracking'}</button></article>`
+    html = `<article class="empty">${icon('timer', 44)}<h2>${offset ? 'No activity on this day' : away ? 'Away from your Mac' : running ? 'Listening for activity' : 'Your day starts here'}</h2><p>${offset ? 'Try another date.' : away ? 'Tracking resumes with your next input.' : running ? 'Switch to an app to start a focus session.' : 'Start tracking for app time. Connect Helium or Chrome in Settings to see time by website.'}</p><button class="primary" data-action="${offset ? 'today' : running ? 'settings' : 'toggle'}">${offset ? 'Back to today' : running ? 'Open settings' : 'Start tracking'}</button></article>`
   else if (view === 'Overview')
     html = `<article class="summary">${metrics(rows)}
       <h2>Activity<button data-nav="Timeline">View timeline ${icon('chevron-right', 13)}</button></h2>
@@ -220,6 +204,8 @@ function render() {
       html =
         '<div class="notice">Recording is paused.<button data-action="toggle">Start tracking</button></div>' +
         html
+    else if (away)
+      html = '<div class="notice">Away from your Mac. Tracking resumes with your next input.</div>' + html
     else if (!state.connected)
       html =
         '<div class="notice">Tracking apps only.<button data-action="settings">Connect your browser →</button></div>' +
@@ -248,12 +234,12 @@ document.addEventListener('click', (e) => {
   if (btn.id === 'close') $('dialog').close()
   if (action === 'prev' || action === 'next' || action === 'today')
     setDay(action === 'prev' ? 1 : action === 'next' ? -1 : -offset)
-  if (['toggle', 'setup', 'erase'].includes(action)) {
+  if (action === 'toggle') {
     if (demo) {
       paused = !paused
       setDay(0)
     } else bridge.postMessage({ action })
-  }
+  } else if (btn.closest('.preferences')) settingClicked(btn)
 })
 $('#close').innerHTML = icon('x', 18)
 $('dialog').addEventListener('close', () => {

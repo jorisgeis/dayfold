@@ -23,6 +23,46 @@ struct Span: Codable {
 }
 func milliseconds() -> Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
+// Only the age of the last input is needed. A short gap still counts as reading
+// time. Once the limit is reached, the entire unconfirmed tail is idle.
+struct Inactivity {
+  static let minutes = [1, 2, 5, 10, 15, 30]
+  private(set) var away = false
+  private var lastPresence: Int64?
+  private var lastSample: Int64?
+
+  mutating func observe(
+    at now: Int64, seconds: TimeInterval, limit: Int, watching: Bool
+  ) -> Int64? {
+    let age = seconds.isFinite ? min(86_400, max(0, seconds)) : 86_400
+    let input = now - Int64((age * 1000).rounded())
+    let threshold = Int64(limit) * 60_000
+    let previous = lastSample
+    lastSample = now
+    if let previous, now < previous { lastPresence = nil }
+    if away {
+      // Neither autoplay nor a longer timeout should wake an idle session.
+      guard let previous, input >= previous - 1, age < Double(limit * 60) else { return nil }
+      away = false
+      lastPresence = input
+      return nil
+    }
+    if watching {
+      lastPresence = now
+      return nil
+    }
+    let confirmed = lastPresence
+    lastPresence = max(confirmed ?? input, input)
+    if age >= Double(limit * 60) {
+      away = true
+      return lastPresence
+    }
+    // Input can resume just after the threshold, between two timer ticks.
+    if let confirmed, input - confirmed >= threshold { return confirmed }
+    return nil
+  }
+}
+
 func displayFor(_ frame: CGRect, _ screens: [CGRect]) -> Int? {
   let scores = screens.map { frame.intersection($0).area }
   guard let best = scores.max(), best > 0 else { return nil }
@@ -38,7 +78,7 @@ func classify(
   report: Snapshot?, idle: Bool
 ) -> Activity? {
   let tab = report?.pages.first { $0.focused }
-  guard !screens.isEmpty, !app.isEmpty, !idle || tab?.video == true else { return nil }
+  guard !screens.isEmpty, !app.isEmpty, !idle else { return nil }
   let display = (tab?.rect ?? frame()).flatMap { displayFor($0, screens) }
   return Activity(
     app: app, site: tab?.domain ?? "", display: display.map { "Display \($0 + 1)" } ?? "Unknown",
@@ -49,6 +89,7 @@ final class Ledger {
   private var db: OpaquePointer?
   private var last: Int64?
   private var active: (value: Activity, id: Int64)?
+  private var firstContinuousID: Int64?
   private let encoder = JSONEncoder()
   enum Failure: Error { case database(String) }
   private func failure() -> Failure { .database(String(cString: sqlite3_errmsg(db))) }
@@ -68,9 +109,14 @@ final class Ledger {
   }
   deinit { sqlite3_close(db) }
 
+  private func isContinuous(at now: Int64) -> Bool {
+    last.map { now >= $0 && now - $0 <= 2500 } ?? false
+  }
+
   func observe(_ next: Activity?, at now: Int64) throws {
+    if next == nil && active == nil { return }
     guard last != now || next != active?.value else { return }
-    let continuous = last.map { now >= $0 && now - $0 <= 2500 } ?? false
+    let continuous = isContinuous(at: now)
     var updated: (value: Activity, id: Int64)?
     try run("BEGIN IMMEDIATE")
     do {
@@ -96,8 +142,28 @@ final class Ledger {
         updated = (value, sqlite3_last_insert_rowid(db))
       }
       try run("COMMIT")
+      if !continuous || active == nil || updated == nil { firstContinuousID = updated?.id }
       active = updated
       last = now
+    } catch {
+      try? run("ROLLBACK")
+      throw error
+    }
+  }
+
+  // Only modify this recorder's continuous run. A clock rewind, earlier
+  // launch, sleep gap or manual pause must never trim a previous session.
+  func endForInactivity(since cutoff: Int64, at now: Int64) throws {
+    guard isContinuous(at: now), let first = firstContinuousID, let current = active else { return }
+    let range = "id BETWEEN \(first) AND \(current.id)"
+    try run("BEGIN IMMEDIATE")
+    do {
+      try run("DELETE FROM spans WHERE \(range) AND start>=\(cutoff)")
+      try run("UPDATE spans SET end=\(cutoff) WHERE \(range) AND end>\(cutoff)")
+      try run("COMMIT")
+      active = nil
+      firstContinuousID = nil
+      last = nil
     } catch {
       try? run("ROLLBACK")
       throw error
@@ -133,6 +199,7 @@ final class Ledger {
     try run("DELETE FROM spans")
     last = nil
     active = nil
+    firstContinuousID = nil
     try run("PRAGMA wal_checkpoint(TRUNCATE)")
   }
 }

@@ -2,10 +2,24 @@
   import AppKit
   import WebKit
 
+  let headlessTest = ProcessInfo.processInfo.environment["DAYFOLD_HEADLESS"] == "1"
+
   // Compiled only into the isolated test application. Operate the real WebKit controls,
   // menu and local SQLite store. Only synthetic hosts and display numbers leave the fixture.
   func startIntegrationHarness(_ app: Delegate) {
     precondition(support.path.hasPrefix("/tmp/df-") && support.lastPathComponent == "Dayfold")
+    if headlessTest { NSApp.setActivationPolicy(.prohibited) }
+    // Headless Helium has no macOS window. Supply the foreground identity and
+    // use its actual extension, browser window selection, native host and ledger.
+    func foreground(browser: Bool) {
+      app.tracker.foreground = {
+        Foreground(
+          name: browser ? "Helium" : "Dayfold",
+          bundleIdentifier: browser ? "net.imput.helium" : "local.dayfold.integration"
+        ) { $0.first }
+      }
+      app.tracker.sample()
+    }
     let input = support.appendingPathComponent("command.json")
     let output = support.appendingPathComponent("reply.json")
     func reply(_ value: Any) {
@@ -19,9 +33,13 @@
       try? FileManager.default.removeItem(at: input)
       switch cmd["action"] {
       case "menu":
-        app.status.menu?.performActionForItem(at: Int(cmd["index"]!)!)
+        let menu = app.status.menu!
+        let index =
+          cmd["index"] == "quit" ? menu.indexOfItem(withTitle: "Quit Dayfold") : Int(cmd["index"]!)!
+        menu.performActionForItem(at: index)
         reply(true)
       case "hide":
+        if headlessTest { foreground(browser: true) }
         app.window.performClose(nil)
         reply(true)
       case "compact":
@@ -53,11 +71,23 @@
           "interactive": web.allSatisfy { $0?.isDescendant(of: app.web) == true },
         ])
       case "idle":
+        if headlessTest, !app.tracker.running { foreground(browser: false) }
         let value = cmd["value"] == "true"
-        app.tracker.isIdle = { value }
+        app.tracker.inputAge = { value ? 600 : 0 }
         app.tracker.sample()
+        app.refresh()
         reply(value)
+      case "timeout":
+        app.web.callAsyncJavaScript(
+          """
+          const field = document.querySelector('[data-action="idleMinutes"]')
+          field.value = minutes
+          field.dispatchEvent(new Event('change', {bubbles:true}))
+          return field.value
+          """, arguments: ["minutes": cmd["value"]!], in: nil, in: .page
+        ) { result in reply((try? result.get()) as? String ?? "") }
       case "primary":
+        if headlessTest { foreground(browser: false) }
         let frame = NSScreen.screens[0].visibleFrame
         app.window.setFrameOrigin(NSPoint(x: frame.minX + 30, y: frame.minY + 30))
         app.show()
@@ -70,6 +100,7 @@
             return [b.minX, b.minY, b.width, b.height]
           })
       case "state":
+        let updates = MainActor.assumeIsolated { app.updates.status }
         let rows = try! app.tracker.ledger.read(from: 0, to: milliseconds() + 1)
         let events = rows.map { r -> [String: Any] in
           let site = r.value.site
@@ -83,9 +114,12 @@
         reply([
           "rows": events, "connected": app.tracker.connected, "running": app.tracker.running,
           "visible": app.window.isVisible, "day": app.day, "error": app.errorMessage ?? "",
-          "idle": app.tracker.isIdle(),
-          "heliumInFront": NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-            == "net.imput.helium",
+          "idle": app.tracker.away, "minutes": app.tracker.idleMinutes,
+          "status": app.status.button?.toolTip ?? "",
+          "canCheck": updates.canCheck,
+          "automatic": updates.automatic,
+          "countVideo": app.tracker.countVideo,
+          "heliumInFront": app.tracker.foreground()?.bundleIdentifier == "net.imput.helium",
         ])
       case "alert":
         guard let window = NSApp.modalWindow else {

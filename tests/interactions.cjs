@@ -142,8 +142,25 @@ async function dashboard(page, app, full) {
       assert.ok((await app.locator('section .sessions>div').count()) > 5)
       assert.match(await app.locator('section .sessions').innerText(), /Display 2/)
     }
-    if (name === 'Settings')
+    if (name === 'Settings') {
+      assert.equal(await app.locator('[data-action="checkUpdates"],[data-action="erase"]').count(), 0)
+      const idle = app.locator('select[data-action="idleMinutes"]')
+      assert.equal(await idle.inputValue(), '5')
+      await idle.selectOption('10')
+      const video = app.locator('[data-action="countVideo"]')
+      await hit(video, 'enable focused video exception')
+      assert.equal(await video.getAttribute('aria-checked'), 'true')
+      await hit(video, 'disable focused video exception')
+      for (const id of ['guide', 'storage']) {
+        const toggle = app.locator('[data-panel="' + id + '"]')
+        await hit(toggle, 'open ' + id)
+        assert.ok(await app.locator('#' + id).isVisible())
+        await hit(toggle, 'close ' + id)
+        assert.ok(await app.locator('#' + id).isHidden())
+      }
+      assert.equal(await idle.inputValue(), '10')
       assert.match(await app.locator('.storage').innerText(), /Dayfold\/history.sqlite/)
+    }
   }
   for (const where of ['section .primary', '#bottom button']) {
     const toggle = app.locator(where)
@@ -152,9 +169,9 @@ async function dashboard(page, app, full) {
       await toggle.screenshot({ path: out + '/after-' + engine + '.png' })
     }
     await hit(toggle, where + ' pause')
-    assert.equal(await app.locator('section .primary').textContent(), 'Start tracking')
+    assert.equal((await app.locator('section .primary').innerText()).trim(), 'Start tracking')
     await hit(toggle, where + ' start')
-    assert.equal(await app.locator('section .primary').textContent(), 'Pause tracking')
+    assert.equal((await app.locator('section .primary').innerText()).trim(), 'Pause tracking')
   }
   await go('Overview')
   await hit(app.locator('.row').first(), 'escape test')
@@ -282,7 +299,17 @@ async function nativeStates(browser) {
   await page.addInitScript(() => {
     window.events = []
     const start = +new Date().setHours(0, 0, 0, 0)
-    const payload = { start, end: start + 86400000, rows: [], connected: false, running: false }
+    const payload = {
+      start,
+      end: start + 86400000,
+      rows: [],
+      connected: false,
+      running: false,
+      idleMinutes: 5,
+      countVideo: false,
+      away: false,
+      updates: { version: '0.3.0', build: '1001', canCheck: true, automatic: true, message: '' },
+    }
     window.webkit = {
       messageHandlers: {
         dayfold: {
@@ -294,6 +321,9 @@ async function nativeStates(browser) {
             events.push(msg.action)
             if (msg.action === 'toggle') payload.running = !payload.running
             if (msg.action === 'setup') payload.connected = true
+            if (['countVideo', 'idleMinutes'].includes(msg.action)) payload[msg.action] = msg.value
+            if (msg.action === 'automaticUpdates') payload.updates.automatic = msg.value
+            if (msg.action === 'checkUpdates') payload.updates.message = 'You’re up to date'
             if (msg.action === 'erase') {
               payload.rows = []
               payload.running = false
@@ -313,6 +343,30 @@ async function nativeStates(browser) {
   await click('.empty button')
   await click('.empty button')
   assert.equal(await page.locator('h1').textContent(), 'Settings')
+  const idle = page.locator('[data-action="idleMinutes"]')
+  assert.deepEqual(await idle.locator('option').allTextContents(), [
+    '1 minute',
+    '2 minutes',
+    '5 minutes',
+    '10 minutes',
+    '15 minutes',
+    '30 minutes',
+  ])
+  await idle.selectOption('2')
+  assert.equal(await idle.inputValue(), '2')
+  await click('[data-action="countVideo"]')
+  assert.equal(await page.locator('[data-action="countVideo"]').getAttribute('aria-checked'), 'true')
+  await click('[data-action="automaticUpdates"]')
+  assert.equal(await page.locator('[data-action="automaticUpdates"]').getAttribute('aria-checked'), 'false')
+  await click('[data-action="checkUpdates"]')
+  assert.match(await page.locator('[role=status]').innerText(), /0.3.0.*1001.*up to date/)
+  await click('[data-panel="storage"]')
+  await click('[data-action="showHistory"]')
+  await page.evaluate(() => receive({ ...state, away: true }))
+  assert.match(await page.locator('.tracking-banner').innerText(), /Away from your Mac/)
+  assert.equal(await page.locator('#bottom button').innerText(), 'Away')
+  assert.ok(await page.locator('#storage').isVisible())
+  await click('[data-panel="storage"]')
   await click('nav [data-nav="Overview"]')
   // Legacy non-foreground rows must never populate views, even in a mixed payload.
   await page.evaluate(() => {
@@ -377,6 +431,11 @@ async function nativeStates(browser) {
   assert.deepEqual(await page.evaluate(() => events), [
     'day',
     'toggle',
+    'idleMinutes',
+    'countVideo',
+    'automaticUpdates',
+    'checkUpdates',
+    'showHistory',
     'setup',
     'toggle',
     'toggle',

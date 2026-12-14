@@ -1,6 +1,6 @@
 # Reporting a security or privacy issue
 
-Please keep sensitive reports private. Examples include unexpected collection of a private tab, access to another user’s history or a way to send data outside the Mac.
+Please keep sensitive reports private. Examples include unexpected collection of a private tab, access to another user’s history, a leak of signing material or a way to bypass update verification.
 
 Use [GitHub’s private vulnerability report form](https://github.com/jorisgeis/dayfold/security/advisories/new) for Dayfold. Please avoid public issues or pull requests until the maintainers have had a chance to investigate.
 

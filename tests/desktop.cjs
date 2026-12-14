@@ -6,7 +6,8 @@ const assert = require('node:assert/strict')
 const { setTimeout: delay } = require('node:timers/promises')
 const base = fs.mkdtempSync('/tmp/df-')
 const root = path.join(base, 'Dayfold')
-const env = { ...process.env, DAYFOLD_TEST_ROOT: root }
+const headless = process.argv.includes('--headless')
+const env = { ...process.env, DAYFOLD_TEST_ROOT: root, DAYFOLD_HEADLESS: headless ? '1' : '0' }
 const log = []
 let app, context, worker
 function record(name, data = {}) {
@@ -47,7 +48,7 @@ const nav = (name) => click('nav [data-nav="' + name + '"]')
 const menu = (index) => cmd('menu', { index: String(index) })
 async function quit() {
   const exiting = new Promise((resolve) => app.once('exit', resolve))
-  fs.writeFileSync(root + '/pending', JSON.stringify({ action: 'menu', index: '2' }))
+  fs.writeFileSync(root + '/pending', JSON.stringify({ action: 'menu', index: 'quit' }))
   fs.renameSync(root + '/pending', root + '/command.json')
   await wait(() => app.exitCode !== null, 'quit')
   assert.equal(await exiting, 0)
@@ -69,8 +70,58 @@ async function lab() {
       interactive: true,
     })
   }
-  await checkWindow()
-  record('Title, header and sidebar accept first-click dragging while controls stay interactive')
+  if (!headless) {
+    await checkWindow()
+    record('Title, header and sidebar accept first-click dragging while controls stay interactive')
+  }
+  if (process.argv.includes('--settings')) {
+    await cmd('idle', { value: 'false' })
+    await menu(3)
+    await wait(async () => (await view()).title === 'Settings', 'menu bar settings')
+    assert.ok((await state()).canCheck)
+    assert.ok((await view()).buttons.includes('Check now'))
+    const initial = await state()
+    await click('[data-action="automaticUpdates"]')
+    assert.equal((await state()).automatic, !initial.automatic)
+    await click('[data-action="automaticUpdates"]')
+    assert.equal((await state()).automatic, initial.automatic)
+    const timeout = initial.minutes === 2 ? 5 : 2
+    assert.equal(await cmd('timeout', { value: String(timeout) }), String(timeout))
+    await click('[data-action="countVideo"]')
+    assert.equal((await state()).countVideo, !initial.countVideo)
+    await click('[data-panel="storage"]')
+    assert.ok((await view()).buttons.includes('Show in Finder'))
+    await click('[data-action="toggle"]')
+    await wait(async () => (await state()).rows.length > 0, 'active session')
+    await cmd('idle', { value: 'true' })
+    const idle = await state()
+    assert.ok(idle.idle && idle.running)
+    assert.equal(idle.status, 'Dayfold is idle')
+    await delay(2150)
+    assert.deepEqual((await state()).rows, idle.rows)
+    await cmd('idle', { value: 'false' })
+    await wait(async () => (await state()).rows.length > idle.rows.length, 'new session after AFK')
+    assert.equal((await state()).status, 'Dayfold is tracking')
+    await click('section [data-action="toggle"]')
+    const paused = await state()
+    assert.equal(paused.status, 'Dayfold is paused')
+    await cmd('idle', { value: 'false' })
+    assert.equal((await state()).running, false)
+    await quit()
+    launch()
+    const saved = await state()
+    assert.equal(saved.automatic, initial.automatic)
+    assert.equal(saved.minutes, timeout)
+    assert.equal(saved.countVideo, !initial.countVideo)
+    assert.deepEqual(saved.rows, paused.rows)
+    assert.ok(!saved.running)
+    await nav('Settings')
+    await cmd('timeout', { value: String(initial.minutes) })
+    await click('[data-action="countVideo"]')
+    await quit()
+    record('Settings, manual pause, AFK status, automatic return, persistent preferences and history')
+    return
+  }
   if (process.argv.includes('--window-only')) {
     assert.ok(await cmd('compact'))
     await checkWindow()
@@ -105,16 +156,18 @@ async function lab() {
   record('Settings installed both browser manifests and executable helpers in the isolated profile')
   const screens = await cmd('displays')
   record('macOS display bounds', { screens })
-  assert.ok(screens.length >= 2)
+  const secondScreen = headless || process.argv.includes('--single-display') ? 0 : 1
+  assert.ok(screens[secondScreen])
   await nav('Overview')
   await cmd('hide')
   assert.equal((await state()).visible, false)
   context = await chromium.launchPersistentContext(profile, {
     executablePath: '/Applications/Helium.app/Contents/MacOS/Helium',
     env,
-    headless: false,
+    headless,
     viewport: null,
     args: [
+      ...(headless ? ['--headless=new'] : []),
       '--disable-extensions-except=' + extension,
       '--load-extension=' + extension,
       '--no-first-run',
@@ -140,32 +193,50 @@ async function lab() {
   const focus = await context.newPage()
   await focus.goto('https://work.example/project?secret=hidden')
   await focus.bringToFront()
-  const win = await worker.evaluate(async () => (await chrome.windows.getLastFocused()).id)
+  let win = await worker.evaluate(async () => (await chrome.windows.getLastFocused()).id)
+  // Headless Chromium marks every window focused. Moving the active tab into
+  // a new window reliably changes getLastFocused() without changing the page.
+  const activate = async (id) =>
+    headless
+      ? worker.evaluate(async (windowId) => {
+          const [tab] = await chrome.tabs.query({ windowId, active: true })
+          return (await chrome.windows.create({ tabId: tab.id, focused: true })).id
+        }, id)
+      : id
   const move = (id, screen) =>
     worker.evaluate(
-      async ({ id, screen }) =>
+      async ({ id, screen, right, headless }) =>
         chrome.windows.update(id, {
-          left: screen[0] + 110,
-          top: screen[1] + 120,
-          width: 840,
-          height: 640,
+          left: headless ? (right ? 300 : 0) : screen[0] + (right ? Math.max(130, screen[2] - 890) : 50),
+          top: headless ? 0 : screen[1] + 120,
+          width: headless ? 500 : 840,
+          height: headless ? 500 : 640,
           focused: true,
         }),
-      { id, screen },
+      { id, screen, right: secondScreen === 0 && id !== win, headless },
     )
   await move(win, screens[0])
   await wait(async () => (await state()).connected, 'native host connection')
-  const video = await context.newPage()
-  await video.goto('https://video.example/watch')
-  const second = await worker.evaluate(async () => {
-    const tab = (await chrome.tabs.query({ url: 'https://video.example/*' }))[0]
-    return (await chrome.windows.create({ tabId: tab.id, type: 'normal', width: 840, height: 640 })).id
+  const openedVideo = context.waitForEvent('page')
+  let second = await worker.evaluate(async () => {
+    const w = await chrome.windows.create({
+      url: 'https://video.example/watch',
+      type: 'normal',
+      width: 840,
+      height: 640,
+      focused: true,
+    })
+    return w.id
   })
-  await move(second, screens[1])
+  const video = await openedVideo
+  await video.waitForURL('https://video.example/watch')
+  await move(second, screens[secondScreen])
   await video.waitForFunction(() => document.querySelector('video')?.readyState >= 3, null, { timeout: 5000 })
   const visits = (s) => s.rows.filter((r) => r.site === 'work.example' && r.display === 'Display 1')
-  const videos = (s) => s.rows.filter((r) => r.site === 'video.example' && r.display === 'Display 2')
-  await wait(async () => videos(await state()).length, 'focused tab on second display')
+  const videos = (s) =>
+    s.rows.filter((r) => r.site === 'video.example' && r.display === 'Display ' + (secondScreen + 1))
+  await wait(async () => videos(await state()).length, 'focused tab in the video window')
+  win = await activate(win)
   await move(win, screens[0])
   await focus.bringToFront()
   const refocused = Date.now()
@@ -203,9 +274,19 @@ async function lab() {
   await wait(async () => (await state()).heliumInFront, 'Helium to regain foreground focus')
   const isFocused = (id) => worker.evaluate(async (id) => (await chrome.windows.get(id)).focused, id)
   await wait(() => isFocused(win), 'work window to regain focus')
-  await move(second, screens[1])
+  second = await activate(second)
+  await move(second, screens[secondScreen])
   await video.bringToFront()
   await wait(() => isFocused(second), 'focused second window')
+  await delay(1600)
+  assert.deepEqual((await state()).rows, idle.rows)
+  record('A focused video did not restart AFK tracking')
+  await cmd('idle', { value: 'false' })
+  await nav('Settings')
+  if (!(await state()).countVideo) await click('[data-action="countVideo"]')
+  await nav('Overview')
+  await wait(async () => videos(await state()).at(-1)?.to > idle.rows.at(-1).to, 'active video')
+  await cmd('idle', { value: 'true' })
   const watching = Date.now()
   await wait(async () => videos(await state()).at(-1)?.to > watching + 1200, 'focused video while idle')
   await video.evaluate(() => document.querySelector('video').pause())
@@ -213,8 +294,12 @@ async function lab() {
   const paused = await state()
   await delay(1300)
   assert.deepEqual((await state()).rows, paused.rows)
-  record('A focused video kept its own session active during idle until paused')
+  record('The opt-in focused video exception lasted until playback stopped')
   await cmd('idle', { value: 'false' })
+  await nav('Settings')
+  await click('[data-action="countVideo"]')
+  await nav('Overview')
+  win = await activate(win)
   await move(win, screens[0])
   await focus.bringToFront()
   const back = Date.now()
@@ -256,13 +341,13 @@ async function lab() {
   context = null
   await menu(0)
   await delay(350)
-  assert.equal((await state()).visible, true)
+  assert.equal((await state()).visible, !headless)
   await menu(1)
   const stopped = await state()
   assert.equal(stopped.running, false)
   await delay(1250)
   assert.deepEqual((await state()).rows, stopped.rows)
-  record('Closed-window recording and menu bar reopen and pause')
+  record(headless ? 'Recording and menu bar pause' : 'Closed-window recording and menu bar reopen and pause')
   for (const screen of ['Timeline', 'Applications', 'Displays', 'Websites']) {
     await nav(screen)
     assert.equal((await view()).title, screen)
@@ -317,6 +402,7 @@ async function lab() {
   launch()
   assert.deepEqual((await state()).rows, stopped.rows)
   record('SQLite history survived restart with recording paused')
+  if (headless) return quit()
   await nav('Settings')
   for (const title of ['Cancel', 'Delete history']) {
     await click('[data-action="erase"]')

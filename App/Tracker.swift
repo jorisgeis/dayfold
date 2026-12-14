@@ -22,6 +22,20 @@ func frontWindow(_ app: NSRunningApplication, screens: [CGRect]) -> CGRect? {
   return nil
 }
 
+struct Foreground {
+  let name: String
+  let bundleIdentifier: String?
+  let frame: ([CGRect]) -> CGRect?
+
+  static func current() -> Foreground? {
+    guard let app = NSWorkspace.shared.frontmostApplication else { return nil }
+    return Foreground(name: app.localizedName ?? "Unknown", bundleIdentifier: app.bundleIdentifier)
+    {
+      frontWindow(app, screens: $0)
+    }
+  }
+}
+
 final class Tracker {
   let ledger: Ledger
   var running = false
@@ -40,10 +54,17 @@ final class Tracker {
   var connected: Bool { !reports.isEmpty }
   var failure: ((Error) -> Void)?
   var enabled: Bool { running && suspended.isEmpty }
-  var isIdle: () -> Bool = {
+  var foreground = Foreground.current
+  var inputAge: () -> TimeInterval = {
     CGEventSource.secondsSinceLastEventType(
-      .combinedSessionState, eventType: .init(rawValue: UInt32.max)!) >= 300
+      .hidSystemState, eventType: .init(rawValue: UInt32.max)!)
   }
+  private var inactivity = Inactivity()
+  var away: Bool { inactivity.away }
+  var awayChanged: (() -> Void)?
+  var idleMinutes = 5
+  var countVideo = false
+
   init(inMemory: Bool = false) throws {
     if inMemory {
       ledger = try Ledger(":memory:")
@@ -86,24 +107,39 @@ final class Tracker {
   func sample(force: Bool = false) {
     if !enabled && !force { return }
     let now = milliseconds()
+    let wasAway = away
     var next: Activity?
-    if enabled, let front = NSWorkspace.shared.frontmostApplication {
+    var cutoff: Int64?
+    if enabled {
       reports = reports.filter { abs(Double(now) / 1000 - $0.value.sent) < 2.5 }
-      let screens = NSScreen.screens.compactMap { screen -> CGRect? in
-        guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
-        else { return nil }
-        return CGDisplayBounds(id)
+      let front = foreground()
+      let report = front?.bundleIdentifier.flatMap { reports[$0] }
+      let watching = countVideo && report?.pages.first(where: { $0.focused })?.video == true
+      cutoff = inactivity.observe(
+        at: now, seconds: inputAge(), limit: idleMinutes, watching: watching)
+      if !away, let front {
+        let screens = NSScreen.screens.compactMap { screen -> CGRect? in
+          guard
+            let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32
+          else { return nil }
+          return CGDisplayBounds(id)
+        }
+        next = classify(
+          app: front.name, frame: front.frame(screens),
+          screens: screens, report: report, idle: away)
       }
-      let report = front.bundleIdentifier.flatMap { reports[$0] }
-      next = classify(
-        app: front.localizedName ?? "Unknown", frame: frontWindow(front, screens: screens),
-        screens: screens, report: report, idle: isIdle())
+    } else {
+      inactivity = Inactivity()
     }
-    guard force || next != last || now - tick >= 850 || now < tick else { return }
+    guard
+      force || cutoff != nil || wasAway != away || next != last || now - tick >= 850 || now < tick
+    else { return }
     do {
+      if let cutoff { try ledger.endForInactivity(since: cutoff, at: now) }
       try ledger.observe(next, at: now)
       last = next
       tick = now
+      if wasAway != away { awayChanged?() }
     } catch { stop(error) }
   }
 }

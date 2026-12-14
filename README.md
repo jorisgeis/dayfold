@@ -2,7 +2,7 @@
 
 A local screen-time tracker for Apple silicon Macs running macOS 14 or newer. Dayfold measures time in the app or tab you’re using. See your daily total, most-used apps and websites, then open a session to check when it started and which display you used.
 
-[Build the app](#build-the-mac-preview) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/jorisgeis/dayfold/issues) · [Security](SECURITY.md) · [MIT license](LICENSE)
+[Download for Mac](https://dayfold.de/Dayfold-Mac.dmg) · [Try the demo](https://dayfold.de/) · [Build from source](#build-the-mac-preview) · [Contribute](CONTRIBUTING.md) · [Report a bug](https://github.com/jorisgeis/dayfold/issues) · [Security](SECURITY.md) · [MIT license](LICENSE)
 
 ![Dayfold dashboard showing time in focus, top apps and top websites using sample data](assets/dayfold.png)
 
@@ -27,19 +27,26 @@ Use an Apple silicon Mac with macOS 14 or newer, Xcode and Python 3.11 or newer.
 open site/Dayfold-Mac.dmg
 ```
 
-The first build installs the pinned DMG tools into a virtual environment under `build/`. The script creates an ad hoc signed app and verifies the disk image. The preview has not been notarized by Apple. macOS may block a downloaded copy.
+The first build verifies and unpacks Sparkle and installs the pinned DMG tools into a virtual environment under `build/`. The script creates an ad hoc signed app and verifies the disk image. The preview has not been notarized by Apple. macOS may block a downloaded copy.
+
+## Get started
 
 1. Drag Dayfold to Applications, eject the disk image and launch Dayfold. Choose **Start tracking**. Each launch starts paused. Closing the window keeps the app in the menu bar, where you can reopen, pause or quit it.
 2. For website tracking, open **Settings → Set up Helium & Chrome**. Dayfold installs the local messaging helper and reveals the extension folder.
 3. In Helium or Chrome, open **Extensions → Manage Extensions**, enable **Developer mode**, choose **Load unpacked** and select that folder. Refresh existing tabs. Look for **Browser connected** in Dayfold’s Settings while recording.
 
-**Updating** — Quit Dayfold before replacing it. Run browser setup again, click reload on the existing Dayfold extension and refresh open tabs. Your history stays in place. Repeat setup separately on each Mac.
+## Updates
+
+Starting with 0.3.0, Dayfold checks [GitHub Releases](https://github.com/jorisgeis/dayfold/releases) hourly while the app is running. It asks before installing and relaunching. Use **Settings → Software updates → Check now** at any time, or turn off **Check automatically**. Update requests go to GitHub without your activity history. Dayfold verifies the signed update feed and disk image with its bundled public key.
+
+For 0.2.4 or earlier, quit Dayfold and replace the copy in Applications once using the latest DMG. Each relaunch starts paused. Your history and settings stay on the Mac. If a release changes the browser extension, repeat browser setup, reload the existing extension and refresh open tabs.
 
 ## What counts
 
 - **Time in focus** follows one frontmost app across displays. A website visit is part of the browser’s app time, so it only contributes once to the daily total. Unfocused apps and tabs add no time.
 - **Websites** come from the selected HTTP(S) tab in the focused Helium or Chrome window. The extension sends the hostname, including subdomain. Switching between tabs on the same host in one window keeps the visit going. Private tabs, internal pages and unsupported browsers contribute app time only.
-- **Idle time** starts after five minutes without input. A visible video playing in the focused tab can keep that visit active. This check is used only for the idle timeout and may miss embedded players. Sleep, lock and user switching suspend recording.
+- **Idle time** is based on how long macOS has gone without input. At five minutes by default, Dayfold removes the whole idle stretch back to the last input. A moon appears in the menu bar until you return. A manual pause stays paused. Sleep, lock and user switching suspend recording.
+- **Reading and video** can look like time away. In Settings, choose a timeout of 1, 2, 5, 10, 15 or 30 minutes. **Count video time while idle** is off by default. With the extension, this option lets visible playback in the focused browser tab keep an active session going. It can miss embedded players. An unattended background tab never adds time.
 - **Timing** uses app and tab changes plus roughly one-second samples. The database records milliseconds. The dashboard splits sessions at local midnight and rounds totals to whole seconds. A gap longer than 2.5 seconds breaks a session to avoid counting unobserved time.
 
 System scheduling, slow browser responses and rapid changes can affect timing. Use one profile per browser because multiple profiles can replace one another’s reports. Safari and Firefox currently contribute app time only.
@@ -70,3 +77,4 @@ Dayfold’s code is available under the [MIT license](LICENSE). Bundled third-pa
 
 - [DM Sans](site/dashboard/DM-Sans-LICENSE.txt) and [Instrument Serif](site/Instrument-Serif-LICENSE.txt) are distributed under the SIL Open Font License.
 - Dashboard icons come from [Lucide](site/dashboard/Lucide-LICENSE.txt). The GitHub mark comes from [Octicons](site/Octicons-LICENSE.txt). GitHub and Apple marks belong to their respective owners.
+- [Sparkle](https://sparkle-project.org/) handles Mac updates. Its license and third-party notices are included in the app as `Contents/Resources/Sparkle-LICENSE.txt`.

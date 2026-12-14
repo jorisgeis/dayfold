@@ -1,0 +1,62 @@
+name: Release Dayfold
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    if: github.repository == 'jorisgeis/dayfold'
+    runs-on: macos-15
+    timeout-minutes: 25
+    environment: dayfold-releases
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Test tracking, browser bridge and dashboard
+        run: |
+          echo "DAYFOLD_BUILD=$((1000 + GITHUB_RUN_NUMBER))" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts
+          npx playwright install chromium
+          npm run format:check
+          npm run test:web
+          swiftc App/Core.swift tests/CoreTests.swift -o build/core-tests
+          build/core-tests
+          swiftc App/Channel.swift tests/ChannelTests.swift -o build/channel-tests
+          build/channel-tests
+      - name: Build, mount and launch the packaged app
+        run: |
+          scripts/build.sh
+          scripts/test-dmg.sh
+      - name: Sign and verify the appcast and disk image
+        env:
+          DAYFOLD_ED_KEY: ${{ secrets.DAYFOLD_ED_KEY }}
+        run: scripts/sign-release.sh
+      - name: Publish both assets together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-$DAYFOLD_BUILD"
+          version="$(plutil -extract CFBundleShortVersionString raw App/Info.plist)"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "This build is already published."
+            exit 0
+          fi
+          latest=false
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" == "$GITHUB_SHA" ]]; then
+            latest=true
+          fi
+          gh release create "$tag" build/release/{appcast.xml,Dayfold-Mac.dmg} \
+            --target "$GITHUB_SHA" --latest="$latest" --title "Dayfold $version (build $DAYFOLD_BUILD)" \
+            --notes "Apple silicon · macOS 14+. Open Dayfold → Check for Updates, or install the DMG for your first update. This build is ad hoc signed and not notarized. Source: $GITHUB_SHA"
