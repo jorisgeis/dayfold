@@ -1,12 +1,14 @@
 #!/bin/bash
 set -euo pipefail
-cd "$(dirname "$0")/.."
+# WebKit needs the physical path to grant the test app access to its resources.
+cd -P "$(dirname "$0")/.."
 mkdir -p build
 swiftc App/Core.swift tests/CoreTests.swift -o build/core-tests
 build/core-tests
 swiftc App/Channel.swift tests/ChannelTests.swift -o build/channel-tests
 build/channel-tests
 node tests/data.cjs
+node tests/selection.cjs
 swiftc -DTESTING -parse-as-library App/{Core,Channel,Host}.swift -o build/test-host
 node tests/extension.cjs
 scripts/build.sh
@@ -25,6 +27,7 @@ hdiutil attach -quiet -nobrowse -readonly -mountpoint "$mount" site/Dayfold-Mac.
 mounted=true
 [[ "$(readlink "$mount/Applications")" == /Applications ]]
 [[ -s "$mount/.background.tiff" && -s "$mount/.DS_Store" ]]
+cmp LICENSE "$mount/Dayfold.app/Contents/Resources/LICENSE"
 codesign --verify --deep --strict "$mount/Dayfold.app"
 ditto "$mount/Dayfold.app" "$tmp/Dayfold.app"
 hdiutil detach -quiet "$mount"

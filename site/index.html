@@ -3,10 +3,10 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Dayfold — Screen time across every display</title>
+    <title>Dayfold — Screen time for Mac</title>
     <meta
       name="description"
-      content="Track the app in focus, the websites you visit and video playing on other displays. A local-first screen time tracker for Mac."
+      content="See how much time you spend in each app and website. Dayfold tracks the focused window and saves your history locally on your Mac."
     />
     <link rel="icon" href="dashboard/mark.svg" />
     <link rel="stylesheet" href="style.css" />
@@ -22,6 +22,15 @@
       <nav id="links">
         <a href="#how">How it works</a><a href="#privacy">Privacy</a><a href="#faq">FAQ</a>
       </nav>
+      <a
+        class="github"
+        href="https://github.com/jorisgeis/dayfold"
+        aria-label="View Dayfold on GitHub"
+        title="View Dayfold on GitHub"
+        target="_blank"
+        rel="noopener noreferrer"
+        ><img src="github.svg" alt="" width="24" height="24"
+      /></a>
       <a class="pill small" href="#download">Get Dayfold <span data-icon="arrow-down"></span></a>
       <button id="menu" aria-label="Toggle navigation" aria-controls="links" aria-expanded="false">
         <span data-icon="menu"></span>
@@ -29,11 +38,8 @@
     </header>
     <main>
       <section class="hero">
-        <h1>One day, <em>every screen.</em></h1>
-        <p>
-          See where your time goes, down to the second. Dayfold tracks what’s in focus and what’s playing on
-          the side.
-        </p>
+        <h1>Your day, <em>in focus.</em></h1>
+        <p>See how much time you spend in each app and website on your Mac, down to the second.</p>
         <div class="actions">
           <a class="pill" href="#download"
             ><svg viewBox="0 0 24 24" width="21" height="21" fill="currentColor" aria-hidden="true">
@@ -60,19 +66,19 @@
       <section id="how" class="block">
         <div>
           <div class="kicker">How it works</div>
-          <h2>Two things at once.<br /><em>One hour elapsed.</em></h2>
+          <h2>One hour.<br /><em>Two sessions.</em></h2>
           <p>
-            You’re coding for an hour. Halfway through, you put a video on your second monitor. That’s an hour
-            in focus, with 30 minutes of video alongside it.
+            Spend half an hour in VS Code, then switch to GitHub for a review. Dayfold records when you
+            switch, even if both windows stay open.
           </p>
         </div>
         <div class="example">
           <div class="ruler"><span>14:00</span><span>14:30</span><span>15:00</span></div>
           <div class="track">
-            <div><span data-icon="laptop"></span> VS Code <b>1h</b></div>
+            <div><span data-icon="laptop"></span> VS Code <b>30m</b></div>
           </div>
           <div class="track second">
-            <div><span data-icon="monitor-play"></span>YouTube <b>30m</b></div>
+            <div><img src="github.svg" alt="" width="18" height="18" />GitHub <b>30m</b></div>
           </div>
           <label class="scrubber"
             >Explore the hour<input
@@ -90,16 +96,16 @@
           <span data-icon="mouse-pointer-2"></span>
           <h3>The front window</h3>
           <p>
-            Dayfold follows the active app. Add the extension to see time by website, even when you switch
-            tabs in the same window.
+            Dayfold follows the app you’re using across displays. When you switch windows, time follows your
+            focus.
           </p>
         </section>
         <section>
-          <span data-icon="monitor-play"></span>
-          <h3>The other screens</h3>
+          <span data-icon="globe"></span>
+          <h3>The active tab</h3>
           <p>
-            Playing video in a visible tab on a different display gets a separate timeline. Dayfold estimates
-            visibility, never eye contact.
+            Connect Helium or Chrome to see time by website. Switch between tabs on the same domain and your
+            session continues.
           </p>
         </section>
         <section>
@@ -118,8 +124,8 @@
         </div>
         <div>
           <p>
-            Dayfold keeps app names, website domains, display numbers and session times in a local database.
-            No account or cloud upload.
+            Dayfold keeps app names, website domains, display numbers and session times in a local SQLite
+            database. History survives restarts and app updates. No account or cloud upload.
           </p>
           <p>
             It skips private tabs, URL paths and page titles. It never saves screenshots or what you type.
@@ -134,11 +140,10 @@
         </div>
         <div>
           <details>
-            <summary>Can it tell if I’m watching?</summary>
+            <summary>What happens if I have several windows open?</summary>
             <p>
-              No. Side time means a supported video is playing in a selected tab on another display and the
-              browser window appears mostly visible. A muted video can count. An obscured player, a small
-              autoplay clip or a display change can give an incorrect estimate.
+              Only the app in front counts. If you have the extension, Dayfold also records the website in the
+              focused tab. You can see which display you used in the timeline.
             </p>
           </details>
           <details>
@@ -146,8 +151,15 @@
             <p>
               Install the extension for ordinary HTTP and HTTPS tabs in Helium or Chrome. Dayfold groups
               visits by domain, including subdomains. Browser internal pages and private tabs only count
-              toward app time. Embedded players, picture-in-picture and native video apps may not register as
-              side playback.
+              toward app time.
+            </p>
+          </details>
+          <details>
+            <summary>Where is my history saved?</summary>
+            <p>
+              Each Mac has its own database at
+              <code>~/Library/Application Support/Dayfold/history.sqlite</code>. Clearing browser data leaves
+              it in place. The database has no separate encryption. You can erase it in Dayfold’s Settings.
             </p>
           </details>
           <details>
@@ -181,16 +193,20 @@
           <summary>Getting started</summary>
           <p>
             Open the DMG and drag Dayfold to Applications. Eject the disk image, then open Dayfold from
-            Applications and choose Start tracking. For domains and playback, open Settings → Set up Helium
-            &amp; Chrome. In your browser’s Extensions page, turn on Developer mode, choose Load unpacked and
-            select the revealed folder. Reload any open tabs.
+            Applications and choose Start tracking. For website tracking, open Settings → Set up Helium &amp;
+            Chrome. In your browser’s Extensions page, turn on Developer mode, choose Load unpacked and select
+            the revealed folder. When updating, run setup again and reload the existing extension. Reload any
+            open tabs.
           </p>
         </details>
       </section>
     </main>
     <footer>
-      <a class="brand" href="#"><img src="dashboard/mark.svg" alt="" />Dayfold</a
-      ><a href="#privacy">Privacy</a><a href="#faq">FAQ</a><a href="#">Back to top ↑</a>
+      <a class="brand" href="#"><img src="dashboard/mark.svg" alt="" />Dayfold</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#faq">FAQ</a>
+      <a href="https://github.com/jorisgeis/dayfold" target="_blank" rel="noopener noreferrer">GitHub</a>
+      <a href="#">Back to top ↑</a>
     </footer>
   </body>
 </html>

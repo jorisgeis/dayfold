@@ -57,11 +57,17 @@ function receive(payload) {
   paused = !payload.running
   render()
 }
-function metric(label, ms, color) {
-  const [h, m, s] = duration(ms)
-  return `<div><div class="label"><i style="background:${color}"></i>${label}</div><strong>${h}<small>h</small> ${String(m).padStart(2, 0)}<small>m</small> ${String(s).padStart(2, 0)}<small>s</small></strong></div>`
+function metrics(rows) {
+  const [h, m, s] = duration(union(rows))
+  const apps = new Set(rows.map((r) => r.value.app)).size
+  const sites = new Set(rows.map((r) => r.value.site).filter(Boolean)).size
+  return `<div class="metrics">
+    <div><div class="label">${icon('timer', 15)}Time in focus</div><strong>${h}<small>h</small> ${String(m).padStart(2, 0)}<small>m</small> ${String(s).padStart(2, 0)}<small>s</small></strong></div>
+    <div><div class="label">${icon('panels-top-left', 15)}Apps</div><strong>${apps}</strong></div>
+    <div><div class="label">${icon('globe', 15)}Websites</div><strong>${sites}</strong></div>
+  </div>`
 }
-function chart(rows, side) {
+function chart(rows) {
   const first = Math.min(...rows.map((r) => r.from)),
     last = Math.max(...rows.map((r) => r.to))
   const hour = 3600000,
@@ -91,20 +97,7 @@ function chart(rows, side) {
     { length: 7 },
     (_, i) => `<span>${time(start + (i * length) / 6).slice(0, 5)}</span>`,
   ).join('')
-  // Videos on different displays can overlap. Keep each interval reachable by the pointer.
-  const playback = rank(side, (v) => v.display)
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map(({ name, list }) => {
-      const strips = list
-        .map((r) => {
-          const title = r.value.site + ' · ' + name + ' · ' + time(r.from) + ' – ' + time(r.to)
-          return `<i title="${esc(title)}" style="left:${(100 * (r.from - start)) / length}%;width:${(100 * (r.to - r.from)) / length}%"></i>`
-        })
-        .join('')
-      return `<div class="playback" aria-label="Concurrent playback on ${esc(name)}">${strips}</div>`
-    })
-    .join('')
-  return `<div class="plot">${bars}</div>${playback}<div class="ticks">${ticks}</div>`
+  return `<div class="plot">${bars}</div><div class="ticks">${ticks}</div>`
 }
 function list(title, rows, key, limit = Infinity, link) {
   const items = rank(rows, key).slice(0, limit)
@@ -113,7 +106,8 @@ function list(title, rows, key, limit = Infinity, link) {
     (items
       .map(({ name, list, time }, i) => {
         const index = groups.push({ name, list }) - 1
-        return `<button class="row" data-group="${index}"><i style="background:${colors[i % colors.length]}"></i><b>${esc(name)}</b><span class="meter"><i style="background:${colors[i % colors.length]};width:${(time / items[0].time) * 100}%"></i></span><span>${format(time)}</span></button>`
+        const color = colors[i % colors.length]
+        return `<button class="row" data-group="${index}" title="${esc(name)}"><i style="background:${color}"></i><b>${esc(name)}</b><span class="meter"><i style="background:${color};width:${(time / items[0].time) * 100}%"></i></span><span>${format(time)}</span></button>`
       })
       .join('') || '<p>No matching activity this day.</p>') +
     '</article>'
@@ -124,10 +118,11 @@ function sessions(rows) {
     `<div class="sessions">` +
     [...rows]
       .sort((a, b) => b.from - a.from)
-      .map(
-        ({ from, to, value: v }) =>
-          `<div><span>${time(from)} – ${time(to)}</span><b>${esc(v.site || v.app)}</b><span>${esc(v.display)} · ${v.kind}</span><b>${format(to - from)}</b></div>`,
-      )
+      .map(({ from, to, value: v }) => {
+        const range = `<span>${time(from)} – ${time(to)}</span>`
+        const elapsed = `<b>${format(to - from)}</b>`
+        return `<div>${range}<b>${esc(v.site || v.app)}</b><span>${esc(v.display)}</span>${elapsed}</div>`
+      })
       .join('') +
     '</div>'
   )
@@ -139,19 +134,21 @@ function settings() {
       ? 'Recording on this Mac.'
       : 'Tracking is paused. Start tracking to record activity and check the browser connection.'
   const signal = !state.running ? 'Paused' : state.connected ? 'Browser connected' : 'No browser signal'
-  return `<article><h2>Recording</h2><p>${recording} Focus time stops after five minutes without input, unless a supported video is playing in the focused tab.</p>
+  return `<article><h2>Recording</h2><p>${recording} Foreground time stops after five minutes without input, unless a supported video is playing in the focused tab.</p>
   <button class="primary" data-action="toggle">${paused ? 'Start tracking' : 'Pause tracking'}</button>
   <h2>Browser extension${demo ? '' : `<span class="connection"><i class="${state.connected && state.running ? 'live' : ''}"></i>${signal}</span>`}</h2>
-  <p>Without the extension, Dayfold records app time only. Connect Helium or Chrome to track domains and visible video on another display.</p>
+  <p>Connect Helium or Chrome to see time by website. Dayfold records the domain of the focused tab. Private tabs and browser settings count toward app time only.</p>
   ${
     demo
       ? ''
       : `<ol class="instructions"><li>Choose <b>Set up Helium &amp; Chrome</b> below. Finder will reveal the Dayfold Extension folder.</li>
   <li>In the browser, open <b>Extensions → Manage Extensions</b> and turn on <b>Developer mode</b>.</li>
-  <li>Choose <b>Load unpacked</b>, select that folder and reload your open tabs. While recording, look for <b>Browser connected</b> above.</li></ol>
+  <li>Choose <b>Load unpacked</b> and select that folder. If Dayfold is already installed, click its reload icon instead. Reload your open tabs and look for <b>Browser connected</b> while tracking.</li></ol>
   <button class="primary" data-action="setup">Set up Helium &amp; Chrome</button>`
   }
-  <h2>Local history</h2><p>Dayfold saves app names, website domains, display numbers and times here on your Mac. It does not store full URLs, page titles, screenshots or keystrokes.</p>
+  <h2>Local history</h2><p>${demo ? 'The Mac app' : 'Dayfold'} saves app names, website domains, display numbers and session times in a SQLite database on this Mac. History survives restarts and app updates until you delete it. There’s no account or cloud sync.</p>
+  <code class="storage">~/Library/Application Support/Dayfold/history.sqlite</code>
+  <p>Dayfold leaves out URL paths, page titles, screenshots and keystrokes. The database has no separate encryption.</p>
   ${demo ? '' : '<button class="danger" data-action="erase">Delete all history…</button>'}</article>`
 }
 function update(selector, html) {
@@ -164,11 +161,11 @@ function update(selector, html) {
   if (focusIndex >= 0) parent.querySelectorAll('button')[focusIndex]?.focus({ preventScroll: true })
 }
 function render() {
-  const { start, rows, running, error } = state
-  const focus = rows.filter((r) => r.value.kind === 'focus'),
-    side = rows.filter((r) => r.value.kind === 'side')
-  const sites = focus.filter((r) => r.value.site)
-  const byName = (v) => v.site || v.app
+  const { start, running, error } = state
+  const rows = state.rows.filter((r) => r.value.kind === 'focus')
+  const sites = rows.filter((r) => r.value.site)
+  const byApp = (v) => v.app
+  const bySite = (v) => v.site
   groups = []
   update(
     'nav',
@@ -193,22 +190,16 @@ function render() {
   let html = ''
   if (view === 'Settings') html = settings()
   else if (!rows.length)
-    html = `<article class="empty">${icon('timer', 44)}<h2>${offset ? 'No activity on this day' : running ? 'Listening for activity' : 'Your day starts here'}</h2><p>${offset ? 'Try another date.' : 'Dayfold starts paused on launch. Start tracking for app time. To include websites and video on another display, connect Helium or Chrome in Settings.'}</p><button class="primary" data-action="${offset ? 'today' : running ? 'settings' : 'toggle'}">${offset ? 'Back to today' : running ? 'Open settings' : 'Start tracking'}</button></article>`
+    html = `<article class="empty">${icon('timer', 44)}<h2>${offset ? 'No activity on this day' : running ? 'Listening for activity' : 'Your day starts here'}</h2><p>${offset ? 'Try another date.' : 'Dayfold starts paused on launch. Start tracking for app time. Connect Helium or Chrome in Settings to see time by website.'}</p><button class="primary" data-action="${offset ? 'today' : running ? 'settings' : 'toggle'}">${offset ? 'Back to today' : running ? 'Open settings' : 'Start tracking'}</button></article>`
   else if (view === 'Overview')
-    html = `<article class="summary"><div class="metrics">${metric('In focus', union(focus), colors[0])}${metric('On the side', union(side), colors[1])}<div><div class="label">${icon('globe', 15)} Websites</div><strong>${new Set(sites.map((r) => r.value.site)).size}</strong></div></div><h2>Focus activity <span class="legend"><i></i>Side playback</span></h2>${focus.length ? chart(focus, side) : '<p>No foreground activity.</p>'}</article><div class="split">${list('In focus', focus, byName, 5, 'Timeline')}${list('On the side', side, byName, 5, 'Displays')}</div>`
+    html = `<article class="summary">${metrics(rows)}
+      <h2>Activity<button data-nav="Timeline">View timeline ${icon('chevron-right', 13)}</button></h2>
+      ${chart(rows)}</article>
+      <div class="split">${list('Top apps', rows, byApp, 5, 'Applications')}${list('Top websites', sites, bySite, 5, 'Websites')}</div>`
   else if (view === 'Timeline') html = '<article>' + sessions(rows) + '</article>'
-  else if (view === 'Applications') html = list('Focused apps', focus, (v) => v.app)
-  else if (view === 'Websites')
-    html = list('Focused websites', sites, byName) + list('Video on the side', side, byName)
-  else
-    html =
-      list('Focused display', focus, (v) => v.display) +
-      list('Alongside focus', side, (v) => v.display) +
-      list(
-        'Playback while idle',
-        rows.filter((r) => r.value.kind === 'playback'),
-        (v) => v.display,
-      )
+  else if (view === 'Applications') html = list('Time by app', rows, byApp)
+  else if (view === 'Websites') html = list('Time by website', sites, bySite)
+  else html = list('Time by display', rows, (v) => v.display)
   if (!demo && !offset && rows.length && view !== 'Settings') {
     if (!running)
       html =
@@ -232,7 +223,8 @@ document.addEventListener('click', (e) => {
   }
   if (group !== undefined) {
     const g = groups[group]
-    $('#detail').innerHTML = '<h2>' + esc(g.name) + '</h2>' + sessions(g.list)
+    $('#detail').innerHTML =
+      `<h2>${esc(g.name)}</h2><p>${format(union(g.list))} in focus</p>${sessions(g.list)}`
     $('dialog').showModal()
   }
   if (btn.id === 'close') $('dialog').close()

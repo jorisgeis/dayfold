@@ -8,8 +8,6 @@ const paths = {
     '<circle cx="12" cy="12" r="10" />\n  <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" />\n  <path d="M2 12h20" />',
   monitor:
     '<rect width="20" height="14" x="2" y="3" rx="2" />\n  <line x1="8" x2="16" y1="21" y2="21" />\n  <line x1="12" x2="12" y1="17" y2="21" />',
-  'monitor-play':
-    '<path d="M15.033 9.44a.647.647 0 0 1 0 1.12l-4.065 2.352a.645.645 0 0 1-.968-.56V7.648a.645.645 0 0 1 .967-.56z" />\n  <path d="M12 17v4" />\n  <path d="M8 21h8" />\n  <rect x="2" y="3" width="20" height="14" rx="2" />',
   'monitor-smartphone':
     '<path d="M10 14v4" />\n  <path d="M18 5a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h7" />\n  <path d="M7 18h4" />\n  <rect x="15" y="9" width="7" height="12" rx="2" />',
   history:

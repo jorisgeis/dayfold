@@ -12,12 +12,13 @@ document.addEventListener('keydown', (e) => {
 const exampleRange = document.querySelector('.scrubber input')
 function changeExample() {
   const elapsed = Number(exampleRange.value)
-  const video = Math.max(0, elapsed - 30)
+  const editor = Math.min(30, elapsed)
+  const review = elapsed - editor
   const tracks = document.querySelectorAll('.track>div')
-  tracks[0].style.setProperty('--portion', (elapsed / 60) * 100 + '%')
-  tracks[1].style.setProperty('--portion', (video / 30) * 100 + '%')
-  tracks[0].querySelector('b').textContent = elapsed === 60 ? '1h' : elapsed + 'm'
-  tracks[1].querySelector('b').textContent = video + 'm'
+  tracks[0].style.setProperty('--portion', (editor / 30) * 100 + '%')
+  tracks[1].style.setProperty('--portion', (review / 30) * 100 + '%')
+  tracks[0].querySelector('b').textContent = editor + 'm'
+  tracks[1].querySelector('b').textContent = review + 'm'
   document.querySelector('.total b').textContent = elapsed === 60 ? '1h 00m 00s' : elapsed + 'm 00s'
 }
 exampleRange.oninput = changeExample

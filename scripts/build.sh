@@ -6,6 +6,7 @@ out="$app/Contents"
 rm -rf "$app"
 mkdir -p "$out"/{MacOS,Helpers,Resources}
 cp App/Info.plist "$out/"
+cp LICENSE "$out/Resources/"
 cp -R site/dashboard extension "$out/Resources/"
 swift scripts/icon.swift
 iconutil -c icns build/Dayfold.iconset -o "$out/Resources/Dayfold.icns"

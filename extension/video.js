@@ -1,14 +1,31 @@
 const api = globalThis.browser || chrome
+// A stalled live stream can still advance its clock. Prefer the frame counter.
+// Retain only one in-memory sample per video element.
+const progress = new WeakMap()
+function advancing(video) {
+  const last = progress.get(video)
+  const now = performance.now()
+  const quality = video.getVideoPlaybackQuality?.()
+  const position = quality?.totalVideoFrames
+    ? quality.totalVideoFrames - quality.droppedVideoFrames
+    : video.currentTime
+  if (!last || position !== last.position) {
+    progress.set(video, { position, at: now })
+    return true
+  }
+  return now - last.at < 2000
+}
 function visibleVideo() {
   if (document.visibilityState !== 'visible') return false
-  let largest = null
   for (const video of document.querySelectorAll('video')) {
     if (
       video.paused ||
       video.ended ||
+      video.seeking ||
       video.readyState < 3 ||
       video.playbackRate === 0 ||
-      document.pictureInPictureElement === video
+      document.pictureInPictureElement === video ||
+      video.checkVisibility?.({ checkOpacity: true, checkVisibilityCSS: true }) === false
     )
       continue
     const box = video.getBoundingClientRect()
@@ -21,32 +38,14 @@ function visibleVideo() {
       width * height >= box.width * box.height * 0.5 &&
       style.visibility === 'visible' &&
       Number(style.opacity) > 0 &&
-      (!largest || width * height > largest.w * largest.h)
-    ) {
-      // Anchor to the viewport bottom so the browser toolbar isn't counted as page content.
-      largest = {
-        x: Math.max(0, box.left),
-        bottom: innerHeight - Math.min(innerHeight, box.bottom),
-        w: width,
-        h: height,
-      }
-    }
+      advancing(video)
+    )
+      return true
   }
-  return largest
+  return false
 }
+// Only the selected tab in the foreground window receives this request.
+// There are no background media listeners or player coordinates to report.
 api.runtime.onMessage.addListener((msg, sender, respond) => {
   if (msg.type === 'video') respond(visibleVideo())
 })
-for (const event of ['playing', 'pause', 'ended', 'waiting', 'visibilitychange']) {
-  document.addEventListener(
-    event,
-    (e) => {
-      if (event === 'visibilitychange' || e.target instanceof HTMLVideoElement) {
-        try {
-          api.runtime.sendMessage({ type: 'media' }).catch(() => {})
-        } catch {}
-      }
-    },
-    true,
-  )
-}

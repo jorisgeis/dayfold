@@ -13,10 +13,12 @@ for scale in [1, 2] {
   context.cgContext.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
   valley.draw(in: NSRect(x: 0, y: 0, width: 660, height: 422))
   let ink = NSColor(red: 0.1, green: 0.15, blue: 0.16, alpha: 1)
-  let instruction = NSAttributedString(string: "Drag Dayfold to Applications", attributes: [
-    .font: NSFont.systemFont(ofSize: 21, weight: .semibold),
-    .foregroundColor: ink
-  ])
+  let instruction = NSAttributedString(
+    string: "Drag Dayfold to Applications",
+    attributes: [
+      .font: NSFont.systemFont(ofSize: 21, weight: .semibold),
+      .foregroundColor: ink,
+    ])
   instruction.draw(at: NSPoint(x: (660 - instruction.size().width) / 2, y: 354))
   let arrow = NSBezierPath()
   arrow.lineWidth = 3.5

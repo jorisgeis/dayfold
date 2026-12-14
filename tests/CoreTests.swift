@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SQLite3
 
 @main struct CoreTests {
   static func main() throws {
@@ -9,86 +10,108 @@ import Foundation
       CGRect(x: 0, y: -1080, width: 1920, height: 1080),
     ]
     let owner = "net.imput.helium"
-    let windows = [
-      Window(owner: "editor", frame: screens[0]), Window(owner: owner, frame: screens[1]),
-      Window(owner: owner, frame: screens[2]),
-    ]
-    var pages = [
-      Page(domain: "video.example", focused: false, x: -1440, y: 0, w: 1440, h: 900, video: true),
-      Page(domain: "second.example", focused: false, x: 0, y: -1080, w: 1920, h: 1080, video: true),
-    ]
-    func activity(_ idle: Bool = false, _ covering: [Window] = [], _ browser: Bool = false)
-      -> [String: Activity]
-    {
+    let editor = classify(
+      app: "Editor", frame: screens[0], screens: screens, report: nil, idle: false)
+    precondition(editor == Activity(app: "Editor", site: "", display: "Display 1", kind: "focus"))
+    precondition(
+      classify(app: "Editor", frame: screens[0], screens: [], report: nil, idle: false) == nil)
+    precondition(
+      classify(app: "Editor", frame: screens[0], screens: screens, report: nil, idle: true) == nil)
+    func selected(_ pages: [Page], idle: Bool = false) -> Activity? {
       classify(
-        app: browser ? "Helium" : "Editor", owner: browser ? owner : "editor",
-        windows: covering + windows, screens: screens,
-        reports: [Snapshot(browser: owner, pages: pages, sent: 0)], idle: idle)
+        app: "Helium", frame: screens[0], screens: screens,
+        report: Snapshot(browser: owner, pages: pages, sent: 0), idle: idle)
     }
-    let all = activity()
-    precondition(all.count == 3 && all["focus"]?.display == "Display 1")
-    precondition(all["video-1"]?.site == "video.example" && all["video-2"]?.kind == "side")
-    precondition(activity(true)["video-2"]?.kind == "playback" && activity(true)["focus"] == nil)
-    precondition(activity(false, [Window(owner: "other", frame: screens[1])]).count == 2)
-    let smallCover = Window(owner: "other", frame: CGRect(x: -1440, y: 0, width: 400, height: 300))
-    precondition(activity(false, [smallCover]).count == 3)
-    pages[0].player = Player(x: -1440, y: 0, w: 400, h: 300)
-    precondition(activity(false, [smallCover]).count == 2)
-    pages[0].video = false
-    precondition(activity().count == 2)
-    pages[0].focused = true
-    precondition(activity(false, [], true)["focus"]?.site == "video.example")
-    pages[0].video = true
-    precondition(activity(true, [], true).count == 2)
-    precondition(activity(true, [], true)["video-1"] == nil)
-    // A selected video that shares the primary screen is never counted on the side.
-    pages = [
-      Page(domain: "same.example", focused: false, x: 0, y: 0, w: 1680, h: 1000, video: true)
-    ]
-    let same = classify(
-      app: "Editor", owner: "editor", windows: [Window(owner: owner, frame: screens[0])] + windows,
-      screens: screens, reports: [Snapshot(browser: owner, pages: pages, sent: 0)], idle: false)
-    precondition(same.count == 1 && same["focus"]?.app == "Editor")
-    precondition(
-      classify(
-        app: "Editor", owner: "editor", windows: windows, screens: screens, reports: [], idle: true
-      ).isEmpty)
-    precondition(
-      classify(
-        app: "Editor", owner: "editor", windows: windows, screens: [], reports: [], idle: false
-      ).isEmpty)
+    // Older extensions can still send background windows. None may produce a
+    // website visit or keep the foreground session alive while the Mac is idle.
+    let other = Page(
+      domain: "other.example", focused: false, x: -1440, y: 0, w: 1440, h: 900, video: true)
+    var selectedPage = Page(
+      domain: "work.example", focused: true, x: 0, y: -1080, w: 1920, h: 1080, video: false)
+    precondition(selected([other])?.site == "")
+    precondition(selected([other], idle: true) == nil)
+    precondition(selected([other, selectedPage])?.site == "work.example")
+    precondition(selected([other, selectedPage])?.display == "Display 3")
+    precondition(selected([other, selectedPage], idle: true) == nil)
+    selectedPage.video = true
+    precondition(selected([other, selectedPage], idle: true)?.site == "work.example")
     let db = try Ledger(":memory:")
-    try db.observe(all, at: 0)
-    try db.observe(all, at: 1000)
-    try db.observe(["focus": all["focus"]!], at: 1567)
-    try db.observe([:], at: 2023)
+    try db.observe(editor, at: 0)
+    try db.observe(editor, at: 1000)
+    try db.observe(editor, at: 1567)
+    try db.observe(nil, at: 2023)
     let rows = try db.read(from: 0, to: 5000)
-    precondition(rows.count == 3)
-    precondition(rows.first { $0.value.kind == "focus" }!.to == 2023)
-    precondition(rows.filter { $0.to == 1567 }.count == 2)
+    precondition(rows.count == 1 && rows[0].to == 2023)
     let midnight = try db.read(from: 1500, to: 2000)
-    precondition(midnight.count == 3 && midnight.allSatisfy { $0.from == 1500 && $0.to <= 2000 })
-    try db.observe(all, at: 3000)
-    try db.observe(all, at: 183000)
-    try db.observe([:], at: 184000)
+    precondition(midnight.count == 1 && midnight[0].from == 1500 && midnight[0].to == 2000)
+    try db.observe(editor, at: 3000)
+    try db.observe(editor, at: 183000)
+    try db.observe(nil, at: 184000)
     let gap = try db.read(from: 3000, to: 200000)
-    precondition(gap.count == 3 && gap.allSatisfy { $0.from == 183000 && $0.to == 184000 })
+    precondition(gap.count == 1 && gap[0].from == 183000 && gap[0].to == 184000)
     try db.clear()
     let empty = try db.read(from: 0, to: 200000)
     precondition(empty.isEmpty)
     // A rapid hostname change and a wall-clock rewind must not smear past intervals.
     let first = Activity(app: "Helium", site: "first.example", display: "Display 1", kind: "focus")
     let next = Activity(app: "Helium", site: "next.example", display: "Display 1", kind: "focus")
-    try db.observe(["focus": first], at: 20000)
-    try db.observe(["focus": next], at: 20333)
-    try db.observe(["focus": next], at: 20999)
-    try db.observe(["focus": first], at: 10000)
-    try db.observe([:], at: 10500)
+    try db.observe(first, at: 20000)
+    try db.observe(next, at: 20333)
+    try db.observe(next, at: 20999)
+    try db.observe(first, at: 10000)
+    try db.observe(nil, at: 10500)
     let changes = try db.read(from: 0, to: 21000)
     precondition(changes.map { $0.to - $0.from } == [500, 333, 666])
     precondition(
       changes.map { $0.value.site } == ["first.example", "first.example", "next.example"])
-    print("Passed same-screen exclusion, rapid domain changes, clock rewind")
-    print("Passed three displays, coverage, idle, focus, sleep gap, midnight clipping and deletion")
+    try db.clear()
+    // An ordinary tab change on the same host can change playback but
+    // must not split foreground time. An internal page must split it.
+    var tab = Page(
+      domain: "www.youtube.com", focused: true, x: 0, y: 0, w: 1024, h: 800, video: true)
+    try db.observe(selected([tab]), at: 0)
+    tab.video = false
+    try db.observe(selected([tab]), at: 437)
+    tab.video = true
+    try db.observe(selected([tab]), at: 1600)
+    try db.observe(selected([]), at: 2111)
+    try db.observe(selected([tab]), at: 2200)
+    try db.observe(nil, at: 3500)
+    let visits = try db.read(from: 0, to: 4000)
+    precondition(visits.map { $0.value.site } == ["www.youtube.com", "", "www.youtube.com"])
+    precondition(visits.map { $0.to - $0.from } == [2111, 89, 1300])
+    // A real legacy database must remain intact while its obsolete sessions are hidden.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let file = folder.appendingPathComponent("history.sqlite").path
+    do {
+      let legacy = try Ledger(file)
+      for (i, kind) in ["side", "focus", "playback"].enumerated() {
+        let start = Int64(i * 1000)
+        try legacy.observe(
+          Activity(app: "Helium", site: "sample.example", display: "Display 1", kind: kind),
+          at: start)
+        try legacy.observe(nil, at: start + 900)
+      }
+    }
+    let reopened = try Ledger(file)
+    let history = try reopened.read(from: 0, to: 5000)
+    precondition(history.count == 1 && history[0].from == 1000 && history[0].to == 1900)
+    var raw: OpaquePointer?
+    precondition(sqlite3_open_v2(file, &raw, SQLITE_OPEN_READONLY, nil) == SQLITE_OK)
+    defer { sqlite3_close(raw) }
+    var query: OpaquePointer?
+    precondition(
+      sqlite3_prepare_v2(raw, "SELECT COUNT(*) FROM spans", -1, &query, nil) == SQLITE_OK)
+    defer { sqlite3_finalize(query) }
+    precondition(sqlite3_step(query) == SQLITE_ROW && sqlite3_column_int(query, 0) == 3)
+    print(
+      "Passed foreground-only tracking across three displays, focused video idle protection and legacy reports"
+    )
+    print(
+      "Passed same-site continuity, internal pages, rapid changes, clock rewind, sleep gap, midnight clipping and deletion"
+    )
+    print("Passed SQLite restart and legacy history filtering without removing any records")
   }
 }

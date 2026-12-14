@@ -1,0 +1,23 @@
+name: Bug report
+description: Help reproduce a problem in Dayfold, the browser extension or the website.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This report will be public. Use sample data and domains like `work.example`.
+        Leave out personal activity, browser profiles, databases and secrets.
+        For sensitive issues, follow the [security policy](https://github.com/jorisgeis/dayfold/security/policy).
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Include the steps, what you expected and what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Where did this happen?
+      description: Include the Dayfold version or commit, operating system, browser and extension version where relevant.
+    validations:
+      required: true

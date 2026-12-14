@@ -3,11 +3,13 @@ const assert = require('node:assert/strict')
 const { pathToFileURL } = require('node:url')
 const fs = require('node:fs')
 const home = pathToFileURL('site/index.html').href
+const webOnly = process.argv.includes('--web-only')
 const errors = []
 async function run() {
+  fs.mkdirSync('build', { recursive: true })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined })
   try {
-    for (const name of ['valley', 'overlap', 'privacy']) {
+    for (const name of ['valley', 'timeline', 'privacy']) {
       for (const width of [1440, 1024, 768, 390, 320]) {
         const page = await browser.newPage({ viewport: { width, height: 1000 } })
         page.on('pageerror', (err) => errors.push(err))
@@ -23,13 +25,27 @@ async function run() {
           const overflow = await frame.evaluate(() => document.documentElement.scrollWidth - innerWidth)
           assert.ok(overflow <= 1, [name, width, overflow])
         }
-        if (name === 'overlap') {
+        const github = page.getByRole('link', { name: 'View Dayfold on GitHub' })
+        assert.equal(await github.getAttribute('href'), 'https://github.com/jorisgeis/dayfold')
+        assert.ok(await github.locator('img').evaluate((img) => img.naturalWidth > 0))
+        const fits = await page.locator('header').evaluate((header) => {
+          const items = [...header.children]
+            .filter((el) => el.offsetWidth)
+            .map((el) => el.getBoundingClientRect())
+          return items.every((rect, index) => !index || rect.left >= items[index - 1].right)
+        })
+        assert.ok(fits, 'Header controls overlap at ' + width + 'px on ' + name)
+        assert.doesNotMatch(await page.locator('body').textContent(), /multitasking|side video|on the side/i)
+        if (name === 'timeline') {
           await page.locator('.board input').fill('60')
           assert.equal(await page.locator('.readout strong').textContent(), '15:00')
+          assert.deepEqual(await page.locator('.board time').allTextContents(), ['30m', '30m'])
         }
+        await page.locator('.scrubber input').fill('16')
+        assert.deepEqual(await page.locator('.track b').allTextContents(), ['16m', '0m'])
         await page.locator('.scrubber input').fill('44')
         assert.equal(await page.locator('.total b').textContent(), '44m 00s')
-        assert.equal(await page.locator('.second b').textContent(), '14m')
+        assert.deepEqual(await page.locator('.track b').allTextContents(), ['30m', '14m'])
         if (width === 390) {
           await page.locator('#menu').click()
           await page.locator('nav a').first().click()
@@ -50,24 +66,26 @@ async function run() {
           assert.ok(await page.locator('details[open] p').first().isVisible())
           const downloadLink = page.locator('[download]')
           assert.equal(await downloadLink.getAttribute('href'), 'Dayfold-Mac.dmg')
-          const pending = page.waitForEvent('download')
-          await downloadLink.click()
-          const download = await pending
-          assert.equal(download.suggestedFilename(), 'Dayfold-Mac.dmg')
-          assert.deepEqual(fs.readFileSync(await download.path()), fs.readFileSync('site/Dayfold-Mac.dmg'))
+          if (!webOnly) {
+            const pending = page.waitForEvent('download')
+            await downloadLink.click()
+            const download = await pending
+            assert.equal(download.suggestedFilename(), 'Dayfold-Mac.dmg')
+            assert.deepEqual(fs.readFileSync(await download.path()), fs.readFileSync('site/Dayfold-Mac.dmg'))
+          }
         }
         await page.close()
       }
     }
     const gallery = await browser.newPage()
     await gallery.goto(pathToFileURL('designs.html').href)
-    for (const style of ['valley', 'overlap', 'privacy', 'valley']) {
+    for (const style of ['valley', 'timeline', 'privacy', 'valley']) {
       await gallery.locator('a[href="#' + style + '"]').click()
       await gallery
         .frameLocator('iframe')
         .locator(
           style === 'valley'
-            ? 'body:not(.private):not(.overlap) h1'
+            ? 'body:not(.private):not(.timeline) h1'
             : 'body.' + (style === 'privacy' ? 'private' : style) + ' h1',
         )
         .waitFor()
@@ -76,7 +94,8 @@ async function run() {
     await gallery.close()
     assert.deepEqual(errors, [])
     console.log(
-      'Passed 3 landing designs at 5 sizes, dashboard navigation, details, calendar, FAQ, download target',
+      'Passed 3 landing designs at 5 sizes, GitHub icon, dashboard navigation, details, calendar, FAQ, ' +
+        (webOnly ? 'download link' : 'DMG download'),
     )
   } finally {
     await browser.close()

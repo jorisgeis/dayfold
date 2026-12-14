@@ -1,11 +1,22 @@
 {
   "name": "dayfold",
+  "description": "A local screen-time tracker for macOS and the focused tab in Helium or Chrome.",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jorisgeis/dayfold.git"
+  },
+  "bugs": {
+    "url": "https://github.com/jorisgeis/dayfold/issues"
+  },
   "scripts": {
     "build": "scripts/build.sh",
     "test": "scripts/test.sh",
+    "test:web": "node tests/data.cjs && node tests/selection.cjs && node tests/site.cjs --web-only",
     "test:ui": "node tests/interactions.cjs chromium && node tests/interactions.cjs webkit",
-    "test:desktop": "tests/desktop.sh"
+    "test:desktop": "tests/desktop.sh",
+    "format:check": "prettier --check \"site/**/*.{css,html,js}\" \"extension/*.js\" \"tests/*.cjs\" designs.html package.json"
   },
   "devDependencies": {
     "playwright": "1.58.2",

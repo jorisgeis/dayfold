@@ -1,7 +1,7 @@
 const { chromium } = require('playwright')
 const fs = require('node:fs'),
   path = require('node:path')
-const { spawn } = require('node:child_process')
+const { spawn, execFileSync } = require('node:child_process')
 const assert = require('node:assert/strict')
 const { setTimeout: delay } = require('node:timers/promises')
 const base = fs.mkdtempSync('/tmp/df-')
@@ -56,12 +56,20 @@ async function quit() {
 async function lab() {
   launch()
   assert.equal((await state()).running, false)
+  // Don't generate fake keyboard/mouse events on the user's Mac.
+  await cmd('idle', { value: 'false' })
   await click('.empty button')
   assert.equal((await state()).running, true)
   await nav('Settings')
   await click('[data-action="setup"]')
   const extension = root + '/Dayfold Extension'
   const profile = base + '/net.imput.helium'
+  const manifest = JSON.parse(fs.readFileSync(extension + '/manifest.json'))
+  assert.deepEqual(fs.readFileSync(extension + '/LICENSE'), fs.readFileSync('LICENSE'))
+  for (const filename of [...Object.values(manifest.icons), 'video.js', 'background.js', 'manifest.json']) {
+    assert.deepEqual(fs.readFileSync(extension + '/' + filename), fs.readFileSync('extension/' + filename))
+  }
+  record('Setup installed the current extension and all four sun icons', { version: manifest.version })
   for (const dir of [profile, base + '/Google/Chrome']) {
     const info = JSON.parse(fs.readFileSync(dir + '/NativeMessagingHosts/local.dayfold.bridge.json'))
     fs.accessSync(info.path, fs.constants.X_OK)
@@ -127,53 +135,86 @@ async function lab() {
   })
   await move(second, screens[1])
   await video.waitForFunction(() => document.querySelector('video')?.readyState >= 3, null, { timeout: 5000 })
+  const visits = (s) => s.rows.filter((r) => r.site === 'work.example' && r.display === 'Display 1')
+  const videos = (s) => s.rows.filter((r) => r.site === 'video.example' && r.display === 'Display 2')
+  await wait(async () => videos(await state()).length, 'focused tab on second display')
   await move(win, screens[0])
   await focus.bringToFront()
-  await delay(1400)
-  const layout = await worker.evaluate(async () =>
-    (await chrome.windows.getAll()).map((w) => [w.left, w.top, w.width, w.height, w.focused]),
-  )
-  record('Helium windows', { layout })
+  const refocused = Date.now()
+  await wait(async () => visits(await state()).at(-1)?.to > refocused, 'focused work tab')
   const begin = Date.now()
-  await delay(4400)
-  const both = await state()
-  const matches = (s, site, kind, display) =>
-    s.rows.filter((r) => r.site === site && r.kind === kind && r.display === display)
+  await wait(async () => visits(await state()).at(-1)?.to >= begin + 4000, 'four seconds of focused work')
+  const after = await state()
   const elapsed = (rows) =>
     rows.reduce(
       (total, row) => total + Math.max(0, Math.min(row.to, begin + 4000) - Math.max(row.from, begin)),
       0,
     )
-  const pausedAt = await video.evaluate(() => {
-    document.querySelector('video').pause()
-    return Date.now()
-  })
-  await delay(1400)
-  const after = await state()
-  const work = elapsed(matches(after, 'work.example', 'focus', 'Display 1'))
-  const side = elapsed(matches(after, 'video.example', 'side', 'Display 2'))
-  const foreground = elapsed(after.rows.filter((r) => r.kind === 'focus' && r.display === 'Display 1'))
-  record('Concurrent four-second window', { foreground, work, side, idle: both.idle })
-  assert.ok(matches(after, 'work.example', 'focus', 'Display 1').length)
-  assert.equal(foreground, 4000)
-  assert.equal(side, 4000)
-  const last = matches(after, 'video.example', 'side', 'Display 2').at(-1).to
-  await delay(1200)
-  assert.equal(matches(await state(), 'video.example', 'side', 'Display 2').at(-1).to, last)
-  const pauseLatency = last - pausedAt
-  record('Paused player stopped accumulating time', { pauseLatency })
-  assert.ok(Math.abs(pauseLatency) < 1000, 'expected player pause within a second')
-  await video.evaluate(() => document.querySelector('video').play())
-  await wait(
-    async () => matches(await state(), 'video.example', 'side', 'Display 2').at(-1).to > last,
-    'resumed video',
+  const work = elapsed(visits(after))
+  const background = elapsed(videos(after))
+  assert.equal(work, 4000)
+  assert.equal(background, 0)
+  assert.equal(elapsed(after.rows), 4000)
+  assert.ok(await video.evaluate(() => !document.querySelector('video').paused))
+  record('Only the focused website accumulated time while another window played video', { work, background })
+  await cmd('primary')
+  const native = (s) => s.rows.filter((r) => r.app === 'Dayfold' && r.display === 'Display 1')
+  const nativeStart = Date.now()
+  await wait(async () => native(await state()).at(-1)?.to > nativeStart + 1300, 'native foreground')
+  assert.equal(videos(await state()).at(-1).to, videos(after).at(-1).to)
+  await cmd('idle', { value: 'true' })
+  const idle = await state()
+  await delay(1800)
+  assert.deepEqual((await state()).rows, idle.rows)
+  record('A background player did not keep a native app active or produce idle sessions')
+  await cmd('hide')
+  // macOS restores the browser's previous key window on activation. Let it
+  // regain focus before asking the browser to switch to the second display.
+  await move(win, screens[0])
+  await focus.bringToFront()
+  await wait(async () => (await state()).heliumInFront, 'Helium to regain foreground focus')
+  const isFocused = (id) => worker.evaluate(async (id) => (await chrome.windows.get(id)).focused, id)
+  await wait(() => isFocused(win), 'work window to regain focus')
+  await move(second, screens[1])
+  await video.bringToFront()
+  await wait(() => isFocused(second), 'focused second window')
+  const watching = Date.now()
+  await wait(async () => videos(await state()).at(-1)?.to > watching + 1200, 'focused video while idle')
+  await video.evaluate(() => document.querySelector('video').pause())
+  await delay(1500)
+  const paused = await state()
+  await delay(1300)
+  assert.deepEqual((await state()).rows, paused.rows)
+  record('A focused video kept its own session active during idle until paused')
+  await cmd('idle', { value: 'false' })
+  await move(win, screens[0])
+  await focus.bringToFront()
+  const back = Date.now()
+  await wait(async () => visits(await state()).at(-1)?.to > back, 'return to focused work tab')
+  const original = visits(await state()).at(-1)
+  const opened = context.waitForEvent('page')
+  await worker.evaluate(
+    async (windowId) =>
+      chrome.tabs.create({ windowId, url: 'https://work.example/different?secret=hidden', active: true }),
+    win,
   )
-  await worker.evaluate(async (id) => chrome.windows.update(id, { state: 'minimized' }), second)
-  await delay(1300)
-  const minAt = matches(await state(), 'video.example', 'side', 'Display 2').at(-1).to
-  await delay(1300)
-  assert.equal(matches(await state(), 'video.example', 'side', 'Display 2').at(-1).to, minAt)
-  record('Minimized window stopped accumulating time')
+  const same = await opened
+  await same.waitForLoadState()
+  for (let i = 0; i < 3; i++) {
+    await focus.bringToFront()
+    await delay(150)
+    await same.bringToFront()
+    await delay(150)
+  }
+  await same.close()
+  await focus.bringToFront()
+  const end = Date.now()
+  await wait(async () => visits(await state()).at(-1)?.to > end, 'continued same-site session')
+  const continued = visits(await state()).at(-1)
+  assert.equal(continued.from, original.from, 'same hostname should retain one uninterrupted SQLite span')
+  record('Same-site navigation, six switches and closing the tab kept a single SQLite session', {
+    duration: continued.to - continued.from,
+  })
   const tab = await context.newPage()
   await tab.goto('https://change.example/no-path-in-storage')
   await tab.bringToFront()
@@ -209,7 +250,24 @@ async function lab() {
   await click('[data-action="today"]')
   assert.equal((await state()).day, 0)
   await nav('Overview')
-  const metrics = (await view()).metrics
+  const overview = await view()
+  const metrics = overview.metrics
+  assert.deepEqual(overview.labels, ['Time in focus', 'Apps', 'Websites'])
+  // Read the disposable SQLite file directly so filtering in the dashboard or
+  // ledger cannot hide an unwanted write.
+  const stored = JSON.parse(
+    execFileSync(
+      '/usr/bin/sqlite3',
+      [
+        '-readonly',
+        '-json',
+        root + '/history.sqlite',
+        "SELECT count(DISTINCT json_extract(activity,'$.app')) AS apps, count(DISTINCT nullif(json_extract(activity,'$.site'),'')) AS sites, sum(json_extract(activity,'$.kind') != 'focus') AS extra FROM spans WHERE end > start",
+      ],
+      { encoding: 'utf8' },
+    ),
+  )[0]
+  assert.equal(stored.extra, 0)
   function union(rows) {
     let end = 0,
       total = 0
@@ -219,16 +277,14 @@ async function lab() {
     }
     return Math.round(total / 1000)
   }
-  const totals = ['focus', 'side'].map((kind) => union(stopped.rows.filter((r) => r.kind === kind)))
-  const displayed = metrics
-    .slice(0, 2)
-    .map((str) => str.match(/\d+/g).reduce((t, next) => t * 60 + Number(next), 0))
-  assert.deepEqual(displayed, totals)
-  assert.equal(
-    Number(metrics[2]),
-    new Set(stopped.rows.filter((r) => r.kind === 'focus' && r.site).map((r) => r.site)).size,
-  )
-  record('Native WebKit dashboard agreed with independently merged SQLite intervals', { metrics, totals })
+  const totals = [union(stopped.rows), stored.apps, stored.sites]
+  const seconds = (str) => str.match(/\d+/g).reduce((t, next) => t * 60 + Number(next), 0)
+  assert.deepEqual([seconds(metrics[0]), Number(metrics[1]), Number(metrics[2])], totals)
+  record('WebKit time, app and website totals matched the SQLite database', {
+    metrics,
+    totals,
+    backgroundRows: stored.extra,
+  })
   await quit()
   launch()
   assert.deepEqual((await state()).rows, stopped.rows)
@@ -251,7 +307,13 @@ lab()
     if (app?.exitCode === null) {
       try {
         const s = await state()
-        console.log({ connected: s.connected, idle: s.idle, last: s.rows.slice(-7), error: s.error })
+        console.log({
+          connected: s.connected,
+          heliumInFront: s.heliumInFront,
+          idle: s.idle,
+          last: s.rows.slice(-7),
+          error: s.error,
+        })
       } catch {}
     }
     if (context)
@@ -259,6 +321,24 @@ lab()
         'Lab tabs',
         context.pages().map((p) => p.url().split('?')[0].slice(0, 55)),
       )
+    if (context) {
+      const video = context.pages().find((p) => p.url().startsWith('https://video.example/'))
+      console.log(
+        'Test player',
+        await video
+          ?.evaluate(() => {
+            const v = document.querySelector('video')
+            return {
+              visible: document.visibilityState,
+              playing: !v.paused,
+              ready: v.readyState,
+              time: v.currentTime,
+              frames: v.getVideoPlaybackQuality().totalVideoFrames,
+            }
+          })
+          .catch(() => null),
+      )
+    }
     if (worker && context)
       console.log(
         await worker

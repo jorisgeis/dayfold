@@ -87,6 +87,24 @@ nav,
 .brand img {
   width: 37px;
 }
+.github {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 42px;
+  height: 42px;
+  margin: 0 12px 0 auto;
+  border-radius: 50%;
+}
+.github:is(:hover, :focus-visible) {
+  background-color: #202a251c;
+}
+.timeline .github img {
+  filter: invert(1);
+}
+.timeline .github:is(:hover, :focus-visible) {
+  background-color: #32454c;
+}
 nav {
   gap: 36px;
   font-size: 15px;
@@ -106,7 +124,7 @@ input:focus-visible {
 a.pill:focus-visible {
   outline-color: #aa4011;
 }
-.overlap a.pill:focus-visible {
+.timeline a.pill:focus-visible {
   outline-color: #b6edb7;
 }
 header .brand:hover,
@@ -269,6 +287,7 @@ h2 {
   overflow: hidden;
 }
 .track > div {
+  width: 50%;
   background: #dbe8ff;
   color: #274f9e;
   justify-content: start;
@@ -327,6 +346,10 @@ footer {
 details {
   border-bottom: 1px solid #deded7;
 }
+details code {
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
 summary {
   cursor: pointer;
   list-style: none;
@@ -374,7 +397,7 @@ footer .brand {
   background-color: #202a251c;
   border-radius: 6px;
 }
-.overlap #menu:is(:hover, :focus-visible) {
+.timeline #menu:is(:hover, :focus-visible) {
   background-color: #32454c;
 }
 input[type='range']:hover {
@@ -396,11 +419,17 @@ input[type='range']:hover {
   .block {
     gap: 4%;
   }
-  .second > div {
+  .track > div {
     padding: 15px 8px;
   }
-  .second [data-icon] {
+  .track [data-icon],
+  .track img {
     display: none;
+  }
+}
+@media (min-width: 761px) and (max-width: 860px) {
+  nav {
+    gap: 20px;
   }
 }
 @media (max-width: 760px) {
@@ -414,8 +443,14 @@ input[type='range']:hover {
   .brand img {
     width: 30px;
   }
+  .github {
+    margin-right: 6px;
+  }
+  .github img {
+    width: 22px;
+    height: 22px;
+  }
   .small {
-    margin-left: auto;
     height: 36px;
     font-size: 12px;
     padding: 0 14px;
@@ -517,7 +552,7 @@ input[type='range']:hover {
   .example {
     padding: 17px;
   }
-  .second > div {
+  .track > div {
     gap: 4px;
   }
   footer {
@@ -531,6 +566,16 @@ input[type='range']:hover {
   }
 }
 @media (max-width: 370px) {
+  .small {
+    padding: 0 12px;
+    white-space: nowrap;
+  }
+  .small span {
+    display: none;
+  }
+  #menu {
+    margin-left: 4px;
+  }
   .actions {
     flex-direction: column;
   }
@@ -548,26 +593,26 @@ input[type='range']:hover {
 }
 
 /* Optional design studies reuse the same demo, FAQ and download. */
-.overlap .landscape,
+.timeline .landscape,
 .private .landscape {
   display: none;
 }
-.overlap {
+.timeline {
   background: #121c24;
   color: #edf2ed;
 }
-.overlap p,
-.overlap .hero p,
-.overlap .caption,
-.overlap .caption a {
+.timeline p,
+.timeline .hero p,
+.timeline .caption,
+.timeline .caption a {
   color: #c4cec9;
 }
-.overlap .pill {
+.timeline .pill {
   --pill-bg: #b6edb7;
   --pill-hover: #8cda9d;
   --pill-text: #152822;
 }
-.overlap .hero {
+.timeline .hero {
   width: min(86%, 1136px);
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -577,13 +622,13 @@ input[type='range']:hover {
   padding: 36px 0;
   align-items: center;
 }
-.overlap h1 {
+.timeline h1 {
   font-size: clamp(72px, 7vw, 114px);
 }
-.overlap h1 em {
+.timeline h1 em {
   color: #b6edb7;
 }
-.overlap .actions {
+.timeline .actions {
   justify-content: start;
 }
 .board {
@@ -613,6 +658,7 @@ input[type='range']:hover {
   color: #b0c1c4;
 }
 .line span {
+  width: 50%;
   margin-top: 8px;
   font-size: 15px;
   height: 53px;
@@ -631,21 +677,21 @@ input[type='range']:hover {
   accent-color: #eaf2ed;
   cursor: ew-resize;
 }
-.overlap .kicker,
-.overlap .features svg {
+.timeline .kicker,
+.timeline .features svg {
   color: #b6edb7;
 }
-.overlap .example {
+.timeline .example {
   background: #1f303a;
   border-color: #475764;
 }
-.overlap .ruler {
+.timeline .ruler {
   color: #c4cec9;
 }
-.overlap .track {
+.timeline .track {
   background: #31434c;
 }
-.overlap #download {
+.timeline #download {
   background: #1f303a;
 }
 .private {
@@ -690,11 +736,11 @@ input[type='range']:hover {
   margin-top: 52px;
 }
 @media (max-width: 950px) {
-  .overlap .hero {
+  .timeline .hero {
     display: block;
     margin: 10px auto 24px;
   }
-  .overlap .hero p {
+  .timeline .hero p {
     margin-left: 0;
   }
   .board {
@@ -704,7 +750,7 @@ input[type='range']:hover {
   .line span {
     font-size: 13px;
   }
-  .overlap h1 {
+  .timeline h1 {
     font-size: clamp(47px, 12vw, 84px);
   }
   .private #demo {
@@ -736,7 +782,7 @@ input[type='range']:hover {
   width: 100%;
   margin: 0;
 }
-.overlap .scrubber {
+.timeline .scrubber {
   color: #c4cec9;
 }
 .track > div {
@@ -754,7 +800,7 @@ input[type='range']:hover {
     background-position: 50% top;
     background-size: auto 212%;
   }
-  body:not(.overlap):not(.private) .hero::after {
+  body:not(.timeline):not(.private) .hero::after {
     content: '';
     position: absolute;
     inset: auto 0 -255px;
@@ -763,7 +809,7 @@ input[type='range']:hover {
     background: url(valley.webp) center bottom/100% 100% no-repeat;
     mask-image: linear-gradient(transparent, black 35%, black 89%, transparent);
   }
-  body:not(.overlap):not(.private) #demo {
+  body:not(.timeline):not(.private) #demo {
     margin-top: 174px;
   }
 }

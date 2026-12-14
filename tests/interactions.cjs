@@ -98,8 +98,21 @@ async function dashboard(page, app, full) {
   assert.equal(await action('today').innerText(), today)
   for (const name of ['Overview', 'Applications', 'Websites', 'Displays', 'Timeline', 'Settings']) {
     await go(name)
+    assert.doesNotMatch(
+      await app.locator('section').innerText(),
+      /multitasking|side video|side playback|playback while idle/i,
+    )
+    assert.equal(await app.locator('.combinations, .playback, .ratio, .simultaneous').count(), 0)
     if (name === 'Overview') {
-      for (const to of ['Timeline', 'Displays']) {
+      const metrics = await app.locator('section .metrics strong').allTextContents()
+      assert.deepEqual(await app.locator('.metrics .label').allInnerTexts(), [
+        'Time in focus',
+        'Apps',
+        'Websites',
+      ])
+      assert.match(metrics[0], /^\d+h \d+m \d+s$/)
+      assert.ok(Number(metrics[1]) > 0 && Number(metrics[2]) > 0)
+      for (const to of ['Timeline', 'Applications', 'Websites']) {
         await hit(app.locator('section [data-nav="' + to + '"]'), 'view all ' + to)
         assert.equal(await app.locator('h1').innerText(), to)
         await go('Overview')
@@ -111,12 +124,6 @@ async function dashboard(page, app, full) {
           assert.match(await bar.getAttribute('title'), /\d\d:\d\d:\d\d – /)
           note('chart column', 'hover')
         }
-        for (const stripe of await app.locator('.playback i').all()) {
-          assert.match(await stripe.getAttribute('title'), /Display [23]/)
-          await stripe.hover()
-          assert.ok(await stripe.evaluate((el) => el.matches(':hover')))
-          note('playback strip', 'hover')
-        }
       }
     }
     const rows = app.locator('button.row')
@@ -126,13 +133,17 @@ async function dashboard(page, app, full) {
       await hit(row, name + ' row ' + title)
       assert.equal(await app.locator('dialog[open] h2').innerText(), title)
       assert.ok(await app.locator('dialog[open] .sessions>div').count())
+      assert.match(await app.locator('dialog #detail p').innerText(), /in focus/)
+      assert.equal(await app.locator('dialog .metrics').count(), 0)
       await hit(app.locator('#close'), 'close details')
       assert.equal(await app.locator('dialog[open]').count(), 0)
     }
     if (name === 'Timeline') {
       assert.ok((await app.locator('section .sessions>div').count()) > 5)
-      assert.match(await app.locator('section .sessions').innerText(), /Display 2 · side/)
+      assert.match(await app.locator('section .sessions').innerText(), /Display 2/)
     }
+    if (name === 'Settings')
+      assert.match(await app.locator('.storage').innerText(), /Dayfold\/history.sqlite/)
   }
   for (const where of ['section .primary', '#bottom button']) {
     const toggle = app.locator(where)
@@ -186,6 +197,37 @@ async function nativeStates(browser) {
   await click('.empty button')
   assert.equal(await page.locator('h1').textContent(), 'Settings')
   await click('nav [data-nav="Overview"]')
+  // Legacy non-foreground rows must never populate views, even in a mixed payload.
+  await page.evaluate(() => {
+    const { start } = state
+    const row = {
+      from: start,
+      to: start + 30000,
+      value: { kind: 'side', site: 'old.example', app: 'Old', display: 'Display 2' },
+    }
+    receive({ ...state, rows: [row] })
+  })
+  assert.equal(await page.locator('.empty').count(), 1)
+  await page.evaluate(() => {
+    const { start } = state
+    const rows = ['focus', 'side', 'playback'].map((kind, i) => ({
+      from: start + i * 60000,
+      to: start + (i + 1) * 60000,
+      value: {
+        kind,
+        site: i ? 'old.example' : 'work.example',
+        app: i ? 'Old' : 'Helium',
+        display: 'Display 1',
+      },
+    }))
+    receive({ ...state, rows })
+  })
+  assert.deepEqual(await page.locator('.metrics strong').allTextContents(), ['0h 01m 00s', '1', '1'])
+  for (const name of ['Overview', 'Timeline', 'Websites', 'Applications', 'Displays']) {
+    await click('nav [data-nav="' + name + '"]')
+    assert.doesNotMatch(await page.locator('section').innerText(), /old.example|Old|playback|multitasking/i)
+  }
+  await click('nav [data-nav="Overview"]')
   await page.evaluate(() => populate())
   const row = page.locator('button.row').first()
   await hover(row, 'row during live update')
@@ -227,12 +269,31 @@ async function nativeStates(browser) {
 async function landing(browser, design, width) {
   area = engine + ' ' + design + ' ' + width
   const context = await browser.newContext({ viewport: { width, height: 960 }, reducedMotion: 'reduce' })
+  const repository = 'https://github.com/jorisgeis/dayfold'
+  // Exercise the real external links without making requests to GitHub.
+  await context.route('https://github.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Repository</title>' }),
+  )
   const p = await context.newPage()
   p.setDefaultTimeout(5500)
   p.on('pageerror', (err) => errors.push(err.message))
   await p.goto(url + '?design=' + design)
   await p.evaluate(() => document.fonts.ready)
   const mobile = width < 760
+  for (const selector of ['header .github', 'footer a[target="_blank"]']) {
+    const link = p.locator(selector)
+    assert.equal(await link.getAttribute('href'), repository)
+    const opened = p.waitForEvent('popup')
+    if (selector.startsWith('header')) {
+      await hover(link, 'GitHub icon')
+      await link.press('Enter')
+      note('GitHub icon', 'keyboard')
+    } else await hit(link, 'GitHub footer')
+    const repo = await opened
+    await repo.waitForURL(repository)
+    assert.ok(await repo.evaluate(() => window.opener === null && !document.referrer))
+    await repo.close()
+  }
   if (mobile) {
     await hit(p.locator('#menu'), 'mobile menu')
     await p.keyboard.press('Escape')
@@ -318,7 +379,7 @@ async function run() {
   url = 'http://127.0.0.1:' + server.address().port + '/index.html'
   const browser = await { chromium, webkit }[engine].launch()
   try {
-    for (const design of ['valley', 'overlap', 'privacy'])
+    for (const design of ['valley', 'timeline', 'privacy'])
       for (const width of [1440, 390]) await landing(browser, design, width)
     await motion(browser)
     await nativeStates(browser)

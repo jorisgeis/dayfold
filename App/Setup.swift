@@ -6,8 +6,13 @@ func installExtension() throws {
   let fm = FileManager.default
   let resources = Bundle.main.resourceURL!
   let target = support.appendingPathComponent("Dayfold Extension")
-  try fm.createDirectory(at: target, withIntermediateDirectories: true)
-  for name in ["manifest.json", "video.js", "background.js"] {
+  try fm.createDirectory(
+    at: target.appendingPathComponent("icons"), withIntermediateDirectories: true)
+  let license = try Data(contentsOf: resources.appendingPathComponent("LICENSE"))
+  try license.write(to: target.appendingPathComponent("LICENSE"), options: .atomic)
+  let icons = [16, 32, 48, 128].map { "icons/sun-\($0).png" }
+  // Install the manifest last so all its dependencies are ready on reload.
+  for name in icons + ["video.js", "background.js", "manifest.json"] {
     let data = try Data(contentsOf: resources.appendingPathComponent("extension/" + name))
     try data.write(to: target.appendingPathComponent(name), options: .atomic)
   }

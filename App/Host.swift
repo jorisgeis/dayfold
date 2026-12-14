@@ -18,7 +18,8 @@ import Foundation
       guard data.count == length, let pages = try? JSONDecoder().decode([Page].self, from: data)
       else { return }
       let snapshot = Snapshot(
-        browser: browser, pages: Array(pages.prefix(16)), sent: Date().timeIntervalSince1970)
+        browser: browser, pages: Array(pages.filter { $0.focused }.prefix(1)),
+        sent: Date().timeIntervalSince1970)
       guard let packet = try? JSONEncoder().encode(snapshot) else { return }
       let sent = packet.withUnsafeBytes { bytes in
         address(socketPath) { sendto(fd, bytes.baseAddress, bytes.count, 0, $0, $1) }

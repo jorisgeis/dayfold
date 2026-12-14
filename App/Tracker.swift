@@ -1,23 +1,25 @@
 import AppKit
 
-func windowList() -> [Window] {
+func frontWindow(_ app: NSRunningApplication, screens: [CGRect]) -> CGRect? {
   guard
     let list = CGWindowListCopyWindowInfo(
       [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
-  else { return [] }
-  var owners = [Int32: String]()
-  return list.compactMap { info in
-    guard info[kCGWindowLayer as String] as? Int == 0,
-      let pid = info[kCGWindowOwnerPID as String] as? Int32,
+  else { return nil }
+  for info in list {
+    guard info[kCGWindowOwnerPID as String] as? Int32 == app.processIdentifier,
+      let layer = info[kCGWindowLayer as String] as? Int,
       let bounds = info[kCGWindowBounds as String] as? [String: Any],
       let frame = CGRect(dictionaryRepresentation: bounds as CFDictionary),
       frame.width > 40, frame.height > 40, (info[kCGWindowAlpha as String] as? Double ?? 1) > 0.1
-    else { return nil }
-    if owners[pid] == nil {
-      owners[pid] = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier ?? String(pid)
+    else { continue }
+    // Games can present a full-screen window above the normal window layer.
+    if layer == 0
+      || (layer > 0 && screens.contains { frame.intersection($0).area >= 0.9 * $0.area })
+    {
+      return frame
     }
-    return Window(owner: owners[pid]!, frame: frame)
   }
+  return nil
 }
 
 final class Tracker {
@@ -33,11 +35,15 @@ final class Tracker {
     processActivity = nil
   }
   private var reports = [String: Snapshot]()
-  private var last = [String: Activity]()
+  private var last: Activity?
   private var tick: Int64 = 0
   var connected: Bool { !reports.isEmpty }
   var failure: ((Error) -> Void)?
   var enabled: Bool { running && suspended.isEmpty }
+  var isIdle: () -> Bool = {
+    CGEventSource.secondsSinceLastEventType(
+      .combinedSessionState, eventType: .init(rawValue: UInt32.max)!) >= 300
+  }
   init(inMemory: Bool = false) throws {
     if inMemory {
       ledger = try Ledger(":memory:")
@@ -63,7 +69,7 @@ final class Tracker {
   private func stop(_ error: Error) {
     running = false
     deactivate()
-    last.removeAll()
+    last = nil
     failure?(error)
   }
   private func accept(_ data: Data) {
@@ -80,7 +86,7 @@ final class Tracker {
   func sample(force: Bool = false) {
     if !enabled && !force { return }
     let now = milliseconds()
-    var next = [String: Activity]()
+    var next: Activity?
     if enabled, let front = NSWorkspace.shared.frontmostApplication {
       reports = reports.filter { abs(Double(now) / 1000 - $0.value.sent) < 2.5 }
       let screens = NSScreen.screens.compactMap { screen -> CGRect? in
@@ -88,13 +94,10 @@ final class Tracker {
         else { return nil }
         return CGDisplayBounds(id)
       }
-      let idle =
-        CGEventSource.secondsSinceLastEventType(
-          .combinedSessionState, eventType: .init(rawValue: UInt32.max)!) >= 300
+      let report = front.bundleIdentifier.flatMap { reports[$0] }
       next = classify(
-        app: front.localizedName ?? "Unknown",
-        owner: front.bundleIdentifier ?? String(front.processIdentifier),
-        windows: windowList(), screens: screens, reports: Array(reports.values), idle: idle)
+        app: front.localizedName ?? "Unknown", frame: frontWindow(front, screens: screens),
+        screens: screens, report: report, idle: isIdle())
     }
     guard force || next != last || now - tick >= 850 || now < tick else { return }
     do {

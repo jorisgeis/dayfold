@@ -9,12 +9,11 @@ function example(start, offset = 0) {
     ['Notion', ''],
     ['Helium', 'docs.google.com'],
     ['Mail', ''],
+    ['Helium', 'developer.apple.com'],
+    ['Helium', 'figma.com'],
   ]
   let seed = 43 + offset
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  function add(a, b, app, site, display, kind) {
-    spans.push({ from: start + a * 1000, to: start + b * 1000, value: { app, site, display, kind } })
-  }
   const slots = [
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 13, 22, 17, 28, 30, 24, 29, 25, 11, 0, 5, 21, 29, 26, 30, 19,
     24, 10, 2, 14, 24, 17, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -23,23 +22,18 @@ function example(start, offset = 0) {
     if (!v) return
     let time = i * 1800
     const end = time + Math.min(1800, Math.round(v * 60 * (0.78 + rand() * 0.32)))
-    const source = [0, 2, 0, 1, 3, 2, 4, 0, 1, 5, 6, 7][Math.floor(rand() * 12)]
+    const source = [0, 2, 0, 1, 3, 2, 4, 0, 1, 5, 6, 7, 8, 9][Math.floor(rand() * 14)]
     while (time < end) {
       const finish = Math.min(end, time + Math.round(220 + rand() * 740))
-      add(time, finish, ...sources[time === i * 1800 ? source : Math.floor(rand() * 5)], 'Display 1', 'focus')
+      const [app, site] = sources[time === i * 1800 ? source : Math.floor(rand() * 5)]
+      const display = app === 'Slack' || site === 'github.com' ? 'Display 2' : 'Display 1'
+      spans.push({
+        from: start + time * 1000,
+        to: start + finish * 1000,
+        value: { app, site, display, kind: 'focus' },
+      })
       time = finish
     }
-    if ([17, 18, 19, 22, 27, 28, 29, 34, 35].includes(i)) {
-      add(
-        i * 1800,
-        end,
-        'net.imput.helium',
-        i === 22 || i === 34 ? 'twitch.tv' : 'youtube.com',
-        'Display 2',
-        'side',
-      )
-    }
-    if (i === 28) add(i * 1800, end - 305, 'net.imput.helium', 'vimeo.com', 'Display 3', 'side')
   })
   return spans
 }

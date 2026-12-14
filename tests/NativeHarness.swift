@@ -24,6 +24,16 @@
       case "hide":
         app.window.performClose(nil)
         reply(true)
+      case "idle":
+        let value = cmd["value"] == "true"
+        app.tracker.isIdle = { value }
+        app.tracker.sample()
+        reply(value)
+      case "primary":
+        let frame = NSScreen.screens[0].visibleFrame
+        app.window.setFrameOrigin(NSPoint(x: frame.minX + 30, y: frame.minY + 30))
+        app.show()
+        reply(true)
       case "displays":
         reply(
           NSScreen.screens.map { screen in
@@ -45,8 +55,9 @@
         reply([
           "rows": events, "connected": app.tracker.connected, "running": app.tracker.running,
           "visible": app.window.isVisible, "day": app.day, "error": app.errorMessage ?? "",
-          "idle": CGEventSource.secondsSinceLastEventType(
-            .combinedSessionState, eventType: .init(rawValue: UInt32.max)!) >= 300,
+          "idle": app.tracker.isIdle(),
+          "heliumInFront": NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+            == "net.imput.helium",
         ])
       case "alert":
         guard let window = NSApp.modalWindow else {
@@ -73,7 +84,13 @@
         }
       case "view":
         app.web.evaluateJavaScript(
-          "({title:document.querySelector('h1').innerText,dialog:!!document.querySelector('dialog[open]'),buttons:[...document.querySelectorAll('button')].map(e=>e.innerText),metrics:[...document.querySelectorAll('.metrics strong')].map(e=>e.innerText)})"
+          """
+          ({title:document.querySelector('h1').innerText,
+            dialog:!!document.querySelector('dialog[open]'),
+            buttons:[...document.querySelectorAll('button')].map(e=>e.innerText),
+            metrics:[...document.querySelectorAll('section .metrics strong')].map(e=>e.innerText),
+            labels:[...document.querySelectorAll('section .metrics .label')].map(e=>e.innerText)})
+          """
         ) { value, _ in reply(value ?? [:]) }
       default: reply(false)
       }

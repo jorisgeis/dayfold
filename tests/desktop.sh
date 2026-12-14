@@ -6,6 +6,7 @@ out="$app/Contents"
 rm -rf "$app"
 mkdir -p "$out"/{MacOS,Helpers,Resources}
 cp App/Info.plist "$out/"
+cp LICENSE "$out/Resources/"
 plutil -replace CFBundleIdentifier -string local.dayfold.integration "$out/Info.plist"
 plutil -replace CFBundleName -string DayfoldQA "$out/Info.plist"
 cp -R site/dashboard extension "$out/Resources/"
