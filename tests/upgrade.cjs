@@ -39,7 +39,10 @@ const server = http.createServer((req, res) => {
 async function exercise(scenario) {
   mode = scenario
   fs.rmSync(root + '/event', { force: true })
-  app = spawn(contents + '/MacOS/DayfoldFixture', ['-AppleLanguages', '(en)'], { stdio: 'inherit' })
+  const checks = scenario === 'valid' ? ['--scheduled'] : ['-SUEnableAutomaticChecks', 'NO']
+  app = spawn(contents + '/MacOS/DayfoldFixture', ['-AppleLanguages', '(en)', ...checks], {
+    stdio: 'inherit',
+  })
   const end = Date.now() + 60000
   let event = ''
   while (Date.now() < end) {
@@ -65,7 +68,6 @@ async function test() {
   set('CFBundleName', 'DayfoldFixture')
   set('CFBundleExecutable', 'DayfoldFixture')
   set('CFBundleIdentifier', identifier)
-  set('SUEnableAutomaticChecks', 'false', '-bool')
   set('SUFeedURL', prefix + 'appcast.xml')
   set('SUPublicEDKey', asBase64(publicKey.export({ format: 'jwk' }).x))
   run('ditto', sparkle + '/Sparkle.framework', contents + '/Frameworks/Sparkle.framework')
@@ -107,7 +109,7 @@ async function test() {
   }
   for (const scenario of ['feed', 'image', 'valid']) await exercise(scenario)
   run('codesign', '--verify', '--deep', '--strict', installed)
-  console.log('Passed signed update, relaunch and rejection of changed feed and disk image')
+  console.log('Passed scheduled update offer, signed installation, relaunch and tamper rejection')
 }
 test()
   .catch((error) => {

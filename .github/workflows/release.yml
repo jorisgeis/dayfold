@@ -39,6 +39,8 @@ jobs:
         run: |
           scripts/build.sh
           scripts/test-dmg.sh
+      - name: Verify scheduled updates, tamper rejection and relaunch
+        run: node tests/upgrade.cjs
       - name: Sign and verify the appcast and disk image
         env:
           DAYFOLD_ED_KEY: ${{ secrets.DAYFOLD_ED_KEY }}

@@ -6,6 +6,7 @@ import Sparkle
 @main @MainActor
 final class Upgrade: NSObject, NSApplicationDelegate, SPUUserDriver {
   let bundle = Bundle.main
+  let scheduled = CommandLine.arguments.contains("--scheduled")
   var updater: SPUUpdater!
   var root: URL { bundle.bundleURL.deletingLastPathComponent() }
 
@@ -22,11 +23,19 @@ final class Upgrade: NSObject, NSApplicationDelegate, SPUUserDriver {
       NSApp.terminate(nil)
       return
     }
+    // Earlier rejection tests made manual checks in this disposable bundle.
+    // Make the next scheduled check due without changing the Mac's clock.
+    if scheduled { UserDefaults.standard.removeObject(forKey: "SULastCheckTime") }
     updater = SPUUpdater(
       hostBundle: bundle, applicationBundle: bundle, userDriver: self, delegate: nil)
     do {
       try updater.start()
-      updater.checkForUpdates()
+      if scheduled {
+        precondition(updater.automaticallyChecksForUpdates && updater.updateCheckInterval == 3600)
+        precondition(!updater.automaticallyDownloadsUpdates)
+      } else {
+        updater.checkForUpdates()
+      }
     } catch { failed(error) }
   }
   func failed(_ error: Error) {
@@ -37,7 +46,7 @@ final class Upgrade: NSObject, NSApplicationDelegate, SPUUserDriver {
   func show(
     _ request: SPUUpdatePermissionRequest, reply: @escaping (SUUpdatePermissionResponse) -> Void
   ) {
-    fatalError("Automatic checks must be disabled in the fixture")
+    fatalError("The test bundle must specify its check preference")
   }
   func showUserInitiatedUpdateCheck(cancellation: @escaping () -> Void) {}
   func showUpdateFound(
@@ -45,6 +54,7 @@ final class Upgrade: NSObject, NSApplicationDelegate, SPUUserDriver {
     reply: @escaping (SPUUserUpdateChoice) -> Void
   ) {
     precondition(item.versionString == "2" && item.fileURL?.host == "127.0.0.1")
+    precondition(state.userInitiated != scheduled && state.stage == .notDownloaded)
     record("offered")
     reply(.install)
   }
